@@ -17,7 +17,9 @@ export type EnglishPartKey =
   | 'vstep_reading'
   | 'ielts_reading'
   | 'toeic_listening'
-  | 'pet_listening'
+  | 'pet_listening_part2'
+  | 'pet_listening_part3'
+  | 'pet_listening_part4'
   | 'vstep_listening'
   | 'thpt_ad_cloze'
   | 'thpt_leaflet_cloze'
@@ -26,6 +28,31 @@ export type EnglishPartKey =
   | 'thpt_short_reading'
   | 'thpt_long_reading';
 export type EnglishPartsSelection = Partial<Record<EnglishPartKey, number>>;
+
+export type EnglishCertGroup =
+  | 'pet_reading'
+  | 'pet_listening'
+  | 'toeic_reading'
+  | 'toeic_listening'
+  | 'vstep_reading'
+  | 'vstep_listening'
+  | 'ielts_reading'
+  | 'grammar';
+
+export const ENGLISH_CERT_FILTER_OPTIONS: Array<{
+  id: 'all' | EnglishCertGroup;
+  label: string;
+}> = [
+  { id: 'all', label: 'Tất cả' },
+  { id: 'pet_reading', label: 'PET Reading' },
+  { id: 'pet_listening', label: '🎧 PET Listening' },
+  { id: 'toeic_reading', label: 'TOEIC Reading' },
+  { id: 'toeic_listening', label: '🎧 TOEIC Listening' },
+  { id: 'vstep_reading', label: 'VSTEP Reading' },
+  { id: 'vstep_listening', label: '🎧 VSTEP Listening' },
+  { id: 'ielts_reading', label: 'IELTS Reading' },
+  { id: 'grammar', label: 'Grammar B1–C1' },
+];
 
 export const DEFAULT_ENGLISH_PARTS: Required<
   Pick<EnglishPartsSelection, 'pet_part1' | 'pet_part3' | 'pet_part5' | 'vocab_grammar'>
@@ -59,7 +86,9 @@ export const DEFAULT_TOEIC_LISTENING_PARTS: EnglishPartsSelection = {
 };
 
 export const DEFAULT_PET_LISTENING_PARTS: EnglishPartsSelection = {
-  pet_listening: 15,
+  pet_listening_part2: 6,
+  pet_listening_part3: 6,
+  pet_listening_part4: 6,
 };
 
 export const DEFAULT_VSTEP_LISTENING_PARTS: EnglishPartsSelection = {
@@ -92,6 +121,7 @@ export interface EnglishPartConfigItem {
   hint: string;
   defaultCount: number;
   maxCount: number;
+  certGroup?: EnglishCertGroup;
 }
 
 export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
@@ -102,6 +132,7 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     hint: 'Văn bản ngắn 30–60 từ trong passage (biển báo, tin nhắn, email) hỏi ý nghĩa/mục đích.',
     defaultCount: 5,
     maxCount: 20,
+    certGroup: 'pet_reading',
   },
   {
     key: 'pet_part3',
@@ -110,6 +141,7 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     hint: 'Đoạn văn 220–320 từ dùng chung passage cho nhóm câu đọc hiểu sâu.',
     defaultCount: 5,
     maxCount: 20,
+    certGroup: 'pet_reading',
   },
   {
     key: 'pet_part5',
@@ -118,6 +150,7 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     hint: 'Đoạn văn 130–180 từ có chỗ trống (1), (2), (3)... trong passage; 4 đáp án cùng từ loại.',
     defaultCount: 6,
     maxCount: 20,
+    certGroup: 'pet_reading',
   },
   {
     key: 'vocab_grammar',
@@ -126,6 +159,7 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     hint: 'Câu hỏi đơn lẻ (passage trống) luyện từ vựng, collocations, phrasal verbs & ngữ pháp B1–C1.',
     defaultCount: 10,
     maxCount: 30,
+    certGroup: 'grammar',
   },
   {
     key: 'toeic_part5',
@@ -134,6 +168,7 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     hint: 'Câu đơn công sở/thương mại kiểm tra từ loại, thì, giới từ, liên từ & từ vựng TOEIC.',
     defaultCount: 12,
     maxCount: 30,
+    certGroup: 'toeic_reading',
   },
   {
     key: 'toeic_part6',
@@ -142,6 +177,7 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     hint: 'Email/thông báo/bài báo 4 chỗ trống (kèm chèn 1 câu hoàn chỉnh) gán chung passage.',
     defaultCount: 8,
     maxCount: 20,
+    certGroup: 'toeic_reading',
   },
   {
     key: 'toeic_part7',
@@ -150,6 +186,7 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     hint: 'Email, chat, thông báo, bài báo (đơn/kép) 160–320 từ hỏi detail, inference, NOT true.',
     defaultCount: 15,
     maxCount: 30,
+    certGroup: 'toeic_reading',
   },
   {
     key: 'vstep_reading',
@@ -158,6 +195,7 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     hint: 'Bài đọc học thuật 320–450 từ (10 câu/bài) hỏi main idea, vocab, pronoun ref, inference.',
     defaultCount: 20,
     maxCount: 40,
+    certGroup: 'vstep_reading',
   },
   {
     key: 'ielts_reading',
@@ -166,6 +204,7 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     hint: 'Bài đọc 380–550 từ hỏi paraphrase, writer views, summary completion & suy luận C1.',
     defaultCount: 20,
     maxCount: 40,
+    certGroup: 'ielts_reading',
   },
   {
     key: 'toeic_listening',
@@ -174,14 +213,34 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     hint: 'Mô tả tình huống, hỏi đáp ngắn, hội thoại Man/Woman & bài nói ngắn; AI sinh sẵn transcript + block audio.',
     defaultCount: 20,
     maxCount: 40,
+    certGroup: 'toeic_listening',
   },
   {
-    key: 'pet_listening',
-    shortTitle: 'PET Listening',
-    label: 'Cambridge B1 PET Listening',
-    hint: 'Hội thoại & phỏng vấn ngắn B1 (Man/Woman/Speaker A/B); AI sinh sẵn transcript + block audio để tạo MP3 1 chạm.',
-    defaultCount: 15,
-    maxCount: 25,
+    key: 'pet_listening_part2',
+    shortTitle: 'PET Listening Part 2',
+    label: 'PET Listening Part 2 (6 hội thoại ngắn • 3 lựa chọn A–C)',
+    hint: '6 hội thoại ngắn 2 người (kèm 1 câu dẫn ngữ cảnh); hỏi thái độ, ý chính, đồng ý/không đồng ý, mục đích; 3 lựa chọn A–C + audio.',
+    defaultCount: 6,
+    maxCount: 20,
+    certGroup: 'pet_listening',
+  },
+  {
+    key: 'pet_listening_part3',
+    shortTitle: 'PET Listening Part 3',
+    label: 'PET Listening Part 3 (Độc thoại điền từ • 6 chỗ trống)',
+    hint: '1 bài độc thoại (thông báo/chuyến đi/hướng dẫn) + 6 câu điền 1–2 từ, số, ngày hoặc giờ (short_answer) nghe trực tiếp; lời dẫn paraphrase.',
+    defaultCount: 6,
+    maxCount: 20,
+    certGroup: 'pet_listening',
+  },
+  {
+    key: 'pet_listening_part4',
+    shortTitle: 'PET Listening Part 4',
+    label: 'PET Listening Part 4 (Phỏng vấn dài • 6 câu 3 lựa chọn A–C)',
+    hint: '1 bài phỏng vấn dài (MC & khách mời) + 6 câu trắc nghiệm 3 lựa chọn A–C theo thứ tự bài nghe, paraphrase chi tiết & cảm nhận.',
+    defaultCount: 6,
+    maxCount: 20,
+    certGroup: 'pet_listening',
   },
   {
     key: 'vstep_listening',
@@ -190,6 +249,7 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     hint: 'Thông báo, hội thoại & bài giảng học thuật B1–C1 (Man/Woman/Narrator); AI sinh sẵn transcript + block audio.',
     defaultCount: 15,
     maxCount: 35,
+    certGroup: 'vstep_listening',
   },
 ];
 
@@ -266,6 +326,18 @@ export function sanitizeEnglishParts(raw?: unknown): EnglishPartsSelection {
     if (Number.isFinite(val) && val >= 1) {
       cleaned[cfg.key] = Math.min(cfg.maxCount, Math.max(1, Math.round(val)));
     }
+  }
+  const legacyPetListening = Number(input.pet_listening);
+  if (
+    Number.isFinite(legacyPetListening) &&
+    legacyPetListening >= 1 &&
+    !cleaned.pet_listening_part2 &&
+    !cleaned.pet_listening_part3 &&
+    !cleaned.pet_listening_part4
+  ) {
+    cleaned.pet_listening_part2 = 6;
+    cleaned.pet_listening_part3 = 6;
+    cleaned.pet_listening_part4 = 6;
   }
   return cleaned;
 }

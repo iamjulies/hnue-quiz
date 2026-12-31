@@ -14,6 +14,7 @@ import {
   isEducationPsychCourseContext,
   isMultiSelectQuestion,
   isShortAnswerQuestion,
+  isTextShortAnswerQuestion,
   isTrueFalseQuestion,
   normalizeTrueFalseSelection,
   sanitizeShortAnswerInput,
@@ -272,19 +273,26 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
           <MathChemRenderer content={activeQ.content} />
         </div>
 
-        {activeIsShort ? (
+        {activeIsShort ? (() => {
+          const isTextShort = isTextShortAnswerQuestion(activeQ);
+          const handleShortInputVal = (rawVal: string) =>
+            isTextShort
+              ? rawVal.replace(/[\r\n]+/g, ' ').slice(0, 60)
+              : sanitizeShortAnswerInput(rawVal);
+
+          return (
           <div className="space-y-3">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <input
                 type="text"
-                inputMode="decimal"
-                maxLength={4}
+                inputMode={isTextShort ? 'text' : 'decimal'}
+                maxLength={isTextShort ? 60 : 4}
                 disabled={isAnswered}
                 value={activeShortText}
                 onChange={(e) =>
                   setShortAnswers((prev) => ({
                     ...prev,
-                    [activeQ.id]: sanitizeShortAnswerInput(e.target.value),
+                    [activeQ.id]: handleShortInputVal(e.target.value),
                   }))
                 }
                 onPaste={(e) => {
@@ -292,7 +300,7 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
                   const pasted = e.clipboardData.getData('text');
                   setShortAnswers((prev) => ({
                     ...prev,
-                    [activeQ.id]: sanitizeShortAnswerInput(pasted),
+                    [activeQ.id]: handleShortInputVal(pasted),
                   }));
                 }}
                 onKeyDown={(e) => {
@@ -301,8 +309,14 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
                     handleCheckShort();
                   }
                 }}
-                placeholder="Nhập đáp số (VD: -2,5 hoặc 0,25)..."
-                className="w-full min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 font-mono text-base font-bold text-slate-900 tabular-nums outline-none focus:border-indigo-500 focus:bg-white disabled:opacity-75 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+                placeholder={
+                  isTextShort
+                    ? 'Nhập từ, số, ngày hoặc giờ (VD: library, Tuesday, 5.30)...'
+                    : 'Nhập đáp số (VD: -2,5 hoặc 0,25)...'
+                }
+                className={`w-full min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-base font-bold text-slate-900 outline-none focus:border-indigo-500 focus:bg-white disabled:opacity-75 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950 ${
+                  isTextShort ? '' : 'font-mono tabular-nums'
+                }`}
               />
               {!isAnswered && (
                 <button
@@ -317,7 +331,9 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
               )}
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Chỉ điền số nguyên hoặc số thập phân (dùng dấu <code>,</code> hoặc <code>.</code>), không ghi phân số hay đơn vị.
+              {isTextShort
+                ? 'Điền 1–2 từ tiếng Anh, con số, ngày tháng hoặc giờ bạn nghe được (không phân biệt hoa/thường).'
+                : <>Chỉ điền số nguyên hoặc số thập phân (dùng dấu <code>,</code> hoặc <code>.</code>), không ghi phân số hay đơn vị.</>}
             </p>
             {isAnswered && (
               <div className="rounded-xl border border-emerald-300 bg-emerald-50/70 px-3.5 py-2.5 text-xs font-bold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/35 dark:text-emerald-200">
@@ -328,7 +344,8 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
               </div>
             )}
           </div>
-        ) : activeIsDropdown ? (
+          );
+        })() : activeIsDropdown ? (
           (() => {
             const sharedChoices = buildSharedDropdownChoices(activeDropdownItems, activeQ.id);
             return (

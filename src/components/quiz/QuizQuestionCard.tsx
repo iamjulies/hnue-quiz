@@ -17,6 +17,7 @@ import {
   formatPoints,
   formatShortAnswerKey,
   getTrueFalseSubLabel,
+  isTextShortAnswerQuestion,
   sanitizeShortAnswerInput,
   type QuestionEvaluationResult,
   type SessionScoreSummary,
@@ -362,7 +363,14 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
         {activeQ.image_url && <QuestionImageViewer src={activeQ.image_url} className="mt-4" />}
       </div>
 
-      {activeIsShort ? (
+      {activeIsShort ? (() => {
+        const isTextShort = isTextShortAnswerQuestion(activeQ);
+        const handleShortInputVal = (rawVal: string) =>
+          isTextShort
+            ? rawVal.replace(/[\r\n]+/g, ' ').slice(0, 60)
+            : sanitizeShortAnswerInput(rawVal);
+
+        return (
         <div className="space-y-3">
           <div
             className={`rounded-2xl border p-4 transition ${
@@ -377,24 +385,22 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
               htmlFor={`short-input-${activeQ.id}`}
               className="mb-2 block text-xs font-bold text-slate-700 dark:text-slate-300"
             >
-              Đáp số của bạn
+              {isTextShort ? 'Đáp án điền từ / số của bạn' : 'Đáp số của bạn'}
             </label>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <div className="relative min-w-0 flex-1">
                 <input
                   id={`short-input-${activeQ.id}`}
                   type="text"
-                  inputMode="decimal"
-                  maxLength={4}
+                  inputMode={isTextShort ? 'text' : 'decimal'}
+                  maxLength={isTextShort ? 60 : 4}
                   disabled={showInstantFeedback}
                   value={activeShortText}
-                  onChange={(e) =>
-                    onChangeShortAnswer(activeQ.id, sanitizeShortAnswerInput(e.target.value))
-                  }
+                  onChange={(e) => onChangeShortAnswer(activeQ.id, handleShortInputVal(e.target.value))}
                   onPaste={(e) => {
                     e.preventDefault();
                     const pasted = e.clipboardData.getData('text');
-                    onChangeShortAnswer(activeQ.id, sanitizeShortAnswerInput(pasted));
+                    onChangeShortAnswer(activeQ.id, handleShortInputVal(pasted));
                   }}
                   onKeyDown={(e) => {
                     if (
@@ -407,8 +413,14 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
                       onCheckShortAnswerQuestion(activeQ.id);
                     }
                   }}
-                  placeholder="VD: -2,5 hoặc 0,25 hoặc 2025..."
-                  className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-4 py-3 pr-10 font-mono text-lg font-extrabold text-slate-900 tabular-nums outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-80 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                  placeholder={
+                    isTextShort
+                      ? 'VD: library, Tuesday, 5.30 hoặc 14 June...'
+                      : 'VD: -2,5 hoặc 0,25 hoặc 2025...'
+                  }
+                  className={`w-full min-w-0 rounded-xl border border-slate-300 bg-white px-4 py-3 pr-10 text-lg font-extrabold text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-80 dark:border-slate-700 dark:bg-slate-900 dark:text-white ${
+                    isTextShort ? '' : 'font-mono tabular-nums'
+                  }`}
                 />
                 {!showInstantFeedback && activeShortText && (
                   <button
@@ -434,7 +446,9 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
               )}
             </div>
             <p className="mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-              Chỉ điền số nguyên hoặc số thập phân (dùng dấu <code>,</code> hoặc <code>.</code>), không ghi phân số hay đơn vị.
+              {isTextShort
+                ? 'Điền 1–2 từ tiếng Anh, con số, ngày tháng hoặc giờ bạn nghe được (không phân biệt chữ hoa/thường).'
+                : <>Chỉ điền số nguyên hoặc số thập phân (dùng dấu <code>,</code> hoặc <code>.</code>), không ghi phân số hay đơn vị.</>}
             </p>
           </div>
 
@@ -453,7 +467,8 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
             </div>
           )}
         </div>
-      ) : activeIsTf ? (
+        );
+      })() : activeIsTf ? (
         <div className="space-y-3">
           {activeQ.options.map((stmt, subIdx) => {
             const pickedVal = activeTfPicked[subIdx];

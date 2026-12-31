@@ -341,7 +341,7 @@ function sanitizeStoredDraftQuestions(rawQuestions: unknown): DraftQuestion[] {
     if (q.question_type === 'true_false') {
       return Array.isArray(q.options) && q.options.length >= TRUE_FALSE_MIN_SUB_ITEMS;
     }
-    return Array.isArray(q.options) && q.options.length === 4;
+    return Array.isArray(q.options) && q.options.length >= 2 && q.options.length <= 6;
   });
 }
 
@@ -752,17 +752,22 @@ export function parseStrictEditableQuestionsJson(
           throw new Error(`${label}: mọi phần tử trong "tf_answers" phải là boolean (true hoặc false).`);
         }
       } else {
-        if (obj.options.length !== 4) {
+        if (obj.options.length < 2 || obj.options.length > 6) {
           throw new Error(
-            `${label}: câu 4 lựa chọn ("mcq") phải có đúng 4 phương án trong "options" (hiện có ${obj.options.length}).`,
+            `${label}: câu trắc nghiệm 1 đáp án ("mcq") phải có từ 2 đến 6 phương án trong "options" (hiện có ${obj.options.length}).`,
           );
         }
         const rawCorrect = obj.correct_index ?? obj.correctIndex;
         if (
           rawCorrect !== undefined &&
-          (typeof rawCorrect !== 'number' || !Number.isInteger(rawCorrect) || rawCorrect < 0 || rawCorrect > 3)
+          (typeof rawCorrect !== 'number' ||
+            !Number.isInteger(rawCorrect) ||
+            rawCorrect < 0 ||
+            rawCorrect >= obj.options.length)
         ) {
-          throw new Error(`${label}: "correct_index" phải là số nguyên từ 0 đến 3.`);
+          throw new Error(
+            `${label}: "correct_index" phải là số nguyên từ 0 đến ${obj.options.length - 1}.`,
+          );
         }
       }
     }

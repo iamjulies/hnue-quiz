@@ -438,7 +438,9 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                   : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
               }`}
             >
-              4 lựa chọn (1×)
+              {!isTf && !isShort && !isMulti && !isDropdown && q.options.length !== 4
+                ? `${q.options.length} lựa chọn (1×)`
+                : '4 lựa chọn (1×)'}
             </button>
             <button
               type="button"
@@ -1339,46 +1341,86 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
               </div>
             </div>
           ) : (
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              {q.options.map((opt, oIdx) => (
-                <div key={oIdx} className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="radio"
-                      name={`correct-${q.tempId}`}
-                      checked={q.correct_index === oIdx}
-                      onChange={() => onUpdateQuestion(qIdx, { correct_index: oIdx })}
-                      title="Đánh dấu là đáp án đúng"
-                      className="h-4 w-4 text-emerald-600"
-                    />
-                    <span className="text-xs font-bold text-slate-500">
-                      {String.fromCharCode(65 + oIdx)}.
-                    </span>
-                    <input
-                      type="text"
-                      data-field={`option-${oIdx}`}
-                      value={opt}
-                      onFocus={(e) => {
-                        activeFieldRef.current = { kind: 'option', index: oIdx, el: e.currentTarget };
-                      }}
-                      onChange={(e) => onUpdateOption(qIdx, oIdx, e.target.value)}
-                      placeholder={`Phương án ${String.fromCharCode(65 + oIdx)}`}
-                      className={`min-w-0 flex-1 rounded-xl border px-3 py-1.5 text-xs outline-none ${
-                        lintOptionWarnings?.[oIdx]
-                          ? 'border-amber-500 bg-amber-50/70 ring-2 ring-amber-400/50 dark:border-amber-400 dark:bg-amber-950/30 dark:ring-amber-400/40'
-                          : q.correct_index === oIdx
-                            ? 'border-emerald-400 bg-emerald-50/40 dark:border-emerald-700 dark:bg-emerald-950/20'
-                            : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950'
-                      }`}
-                    />
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  {q.options.length === 3
+                    ? 'Trắc nghiệm 3 lựa chọn (A–C • chuẩn PET Listening)'
+                    : `Trắc nghiệm ${q.options.length} lựa chọn (hỗ trợ 2–6 phương án)`}
+                </span>
+                {q.options.length < 6 && (
+                  <button
+                    type="button"
+                    onClick={() => onUpdateQuestion(qIdx, { options: [...q.options, ''] })}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                  >
+                    <Plus className="h-3 w-3" /> Thêm phương án ({String.fromCharCode(65 + q.options.length)})
+                  </button>
+                )}
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {q.options.map((opt, oIdx) => (
+                  <div key={oIdx} className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="radio"
+                        name={`correct-${q.tempId}`}
+                        checked={q.correct_index === oIdx}
+                        onChange={() => onUpdateQuestion(qIdx, { correct_index: oIdx })}
+                        title="Đánh dấu là đáp án đúng"
+                        className="h-4 w-4 text-emerald-600"
+                      />
+                      <span className="text-xs font-bold text-slate-500">
+                        {String.fromCharCode(65 + oIdx)}.
+                      </span>
+                      <input
+                        type="text"
+                        data-field={`option-${oIdx}`}
+                        value={opt}
+                        onFocus={(e) => {
+                          activeFieldRef.current = { kind: 'option', index: oIdx, el: e.currentTarget };
+                        }}
+                        onChange={(e) => onUpdateOption(qIdx, oIdx, e.target.value)}
+                        placeholder={`Phương án ${String.fromCharCode(65 + oIdx)}`}
+                        className={`min-w-0 flex-1 rounded-xl border px-3 py-1.5 text-xs outline-none ${
+                          lintOptionWarnings?.[oIdx]
+                            ? 'border-amber-500 bg-amber-50/70 ring-2 ring-amber-400/50 dark:border-amber-400 dark:bg-amber-950/30 dark:ring-amber-400/40'
+                            : q.correct_index === oIdx
+                              ? 'border-emerald-400 bg-emerald-50/40 dark:border-emerald-700 dark:bg-emerald-950/20'
+                              : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950'
+                        }`}
+                      />
+                      {q.options.length > 2 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextOpts = q.options.filter((_, idx) => idx !== oIdx);
+                            const nextCorrect =
+                              q.correct_index === oIdx
+                                ? 0
+                                : q.correct_index > oIdx
+                                  ? q.correct_index - 1
+                                  : q.correct_index;
+                            onUpdateQuestion(qIdx, {
+                              options: nextOpts,
+                              correct_index: Math.max(0, Math.min(nextOpts.length - 1, nextCorrect)),
+                            });
+                          }}
+                          title="Xóa phương án"
+                          className="rounded-lg border border-slate-200 p-1 text-slate-400 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:border-slate-700"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                    {lintOptionWarnings?.[oIdx] && (
+                      <p className="pl-6 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                        ⚠️ {lintOptionWarnings[oIdx]}
+                      </p>
+                    )}
                   </div>
-                  {lintOptionWarnings?.[oIdx] && (
-                    <p className="pl-6 text-[10px] font-bold text-amber-700 dark:text-amber-300">
-                      ⚠️ {lintOptionWarnings[oIdx]}
-                    </p>
-                  )}
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           )}
 

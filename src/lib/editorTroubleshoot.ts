@@ -987,7 +987,11 @@ export function lintQuizDraftDetailed(params: {
         });
       } else {
         const canonical = normalizedList[0];
-        if (canonical.length > 4 || !/^-?[0-9]+(?:,[0-9]+)?$/.test(canonical)) {
+        const isEnglishShortContext =
+          /```audio\b/i.test(q.passage || '') ||
+          /[a-zA-Z]/.test(canonical) ||
+          (!/[\u00C0-\u1EF9]/.test(q.content || '') && /[a-zA-Z]{3,}/.test(q.content || ''));
+        if (!isEnglishShortContext && (canonical.length > 4 || !/^-?[0-9]+(?:,[0-9]+)?$/.test(canonical))) {
           issues.push({
             id: `${baseKey}-short-omr`,
             tempId: q.tempId,
@@ -1009,7 +1013,7 @@ export function lintQuizDraftDetailed(params: {
             message: `Câu ${qNum} (Trả lời ngắn): Có quá nhiều biến thể đáp án (${normalizedList.length}), nên rút gọn các dạng tương đương.`,
           });
         }
-        if (explText.trim().length > 0) {
+        if (!isEnglishShortContext && explText.trim().length > 0) {
           const normExplDot = normalizeExplanationMathForNumericCheck(explText);
           const conclusions = extractShortConclusionCandidates(normExplDot);
           const conflictingConclusion = conclusions.find((c) => {

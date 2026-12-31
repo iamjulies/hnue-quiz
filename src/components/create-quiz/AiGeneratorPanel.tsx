@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -17,6 +17,7 @@ import {
 import {
   DEFAULT_THPT_ENGLISH_PARTS,
   DIFFICULTY_OPTIONS,
+  ENGLISH_CERT_FILTER_OPTIONS,
   ENGLISH_PART_CONFIGS,
   findMatchingCourseExamPreset,
   hasThptEnglishParts,
@@ -25,6 +26,7 @@ import {
   THPT_ENGLISH_PART_CONFIGS,
   THPT_STANDARD_PRESETS,
   type DifficultyRatios,
+  type EnglishCertGroup,
   type EnglishPartKey,
   type EnglishPartsSelection,
   type PromptDifficulty,
@@ -140,6 +142,30 @@ interface AiGeneratorPanelProps {
   onOpenImportFromQuiz?: () => void;
 }
 
+function inferEnglishCertFilter(
+  courseCode?: string,
+  englishParts?: EnglishPartsSelection,
+): 'all' | EnglishCertGroup {
+  const activeGroups = new Set<EnglishCertGroup>();
+  if (englishParts) {
+    for (const cfg of ENGLISH_PART_CONFIGS) {
+      if (cfg.certGroup && Number(englishParts[cfg.key]) > 0) {
+        activeGroups.add(cfg.certGroup);
+      }
+    }
+  }
+  if (activeGroups.size === 1) {
+    return Array.from(activeGroups)[0];
+  }
+  const upper = (courseCode || '').trim().toUpperCase();
+  if (upper === 'ENG-TOEIC') return 'toeic_reading';
+  if (upper === 'ENG-VSTEP') return 'vstep_reading';
+  if (upper === 'ENG-IELTS') return 'ielts_reading';
+  if (upper === 'ENG-GRAMMAR') return 'grammar';
+  if (upper === 'ENG-PET') return 'pet_reading';
+  return 'all';
+}
+
 export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
   activeTab,
   setActiveTab,
@@ -225,6 +251,13 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
   const [activeBatchIdx, setActiveBatchIdx] = useState(0);
   const [copiedBatchIdx, setCopiedBatchIdx] = useState<number | null>(null);
   const [expandedPromptPreview, setExpandedPromptPreview] = useState(false);
+  const [englishCertFilter, setEnglishCertFilter] = useState<'all' | EnglishCertGroup>(() =>
+    inferEnglishCertFilter(courseCode, englishParts),
+  );
+
+  useEffect(() => {
+    setEnglishCertFilter(inferEnglishCertFilter(courseCode, englishParts));
+  }, [courseCode]);
 
   const isMatrixTheoryCourse = isMatrixTheoryCourseContext({ courseCode, courseName });
   const isConvertMode = activeTab === 'prompt' && promptMode === 'convert';
@@ -1182,6 +1215,18 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
             const activeConfigs = useThptEnglishUi
               ? THPT_ENGLISH_PART_CONFIGS
               : ENGLISH_PART_CONFIGS;
+            const displayedConfigs =
+              !useThptEnglishUi && englishCertFilter !== 'all'
+                ? activeConfigs.filter((cfg) => cfg.certGroup === englishCertFilter)
+                : activeConfigs;
+            const hiddenSelectedCount =
+              !useThptEnglishUi && englishCertFilter !== 'all'
+                ? activeConfigs.reduce((sum, cfg) => {
+                    if (cfg.certGroup === englishCertFilter) return sum;
+                    const countVal = Number(englishParts[cfg.key]);
+                    return Number.isFinite(countVal) && countVal > 0 ? sum + Math.round(countVal) : sum;
+                  }, 0)
+                : 0;
             const isThpt40Active =
               useThptEnglishUi &&
               timeLimit === 50 &&
@@ -1215,88 +1260,151 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                 </div>
 
                 {!useThptEnglishUi && onApplyEnglishCertPreset && (
-                  <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-teal-200/80 bg-teal-50/75 px-3 py-2 dark:border-teal-800/60 dark:bg-teal-950/30">
-                    <span className="mr-1 text-[11px] font-extrabold text-teal-900 dark:text-teal-200">
-                      🎯 Mẫu chứng chỉ nhanh:
-                    </span>
-                    {(
-                      [
-                        {
-                          id: 'pet',
-                          label: 'PET B1 (26c)',
-                          active:
-                            Number(englishParts.pet_part1) === 5 &&
-                            Number(englishParts.pet_part3) === 5 &&
-                            Number(englishParts.pet_part5) === 6 &&
-                            Number(englishParts.vocab_grammar) === 10,
-                        },
-                        {
-                          id: 'toeic',
-                          label: 'TOEIC Reading (35c)',
-                          active:
-                            Number(englishParts.toeic_part5) === 12 &&
-                            Number(englishParts.toeic_part6) === 8 &&
-                            Number(englishParts.toeic_part7) === 15,
-                        },
-                        {
-                          id: 'vstep',
-                          label: 'VSTEP B1–C1 (20c)',
-                          active:
-                            Number(englishParts.vstep_reading) === 20 &&
-                            !englishParts.ielts_reading &&
-                            !englishParts.toeic_part5,
-                        },
-                        {
-                          id: 'ielts',
-                          label: 'IELTS Reading (20c)',
-                          active:
-                            Number(englishParts.ielts_reading) === 20 &&
-                            !englishParts.vstep_reading &&
-                            !englishParts.toeic_part5,
-                        },
-                        {
-                          id: 'grammar',
-                          label: 'Grammar B1–C1 (20c)',
-                          active:
-                            Number(englishParts.vocab_grammar) === 20 &&
-                            activeEnglishPartsCount === 1,
-                        },
-                        {
-                          id: 'toeic_listening',
-                          label: '🎧 TOEIC Listening (20c)',
-                          active:
-                            Number(englishParts.toeic_listening) === 20 &&
-                            activeEnglishPartsCount === 1,
-                        },
-                        {
-                          id: 'pet_listening',
-                          label: '🎧 PET Listening (15c)',
-                          active:
-                            Number(englishParts.pet_listening) === 15 &&
-                            activeEnglishPartsCount === 1,
-                        },
-                        {
-                          id: 'vstep_listening',
-                          label: '🎧 VSTEP Listening (15c)',
-                          active:
-                            Number(englishParts.vstep_listening) === 15 &&
-                            activeEnglishPartsCount === 1,
-                        },
-                      ] as const
-                    ).map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => onApplyEnglishCertPreset(preset.id)}
-                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
-                          preset.active
-                            ? 'border-teal-600 bg-teal-600 text-white shadow-xs'
-                            : 'border-teal-300 bg-white text-teal-900 hover:bg-teal-100 dark:border-teal-700 dark:bg-slate-900 dark:text-teal-200 dark:hover:bg-teal-950/60'
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
+                  <div className="space-y-2 rounded-xl border border-teal-200/80 bg-teal-50/75 px-3 py-2.5 dark:border-teal-800/60 dark:bg-teal-950/30">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="mr-1 text-[11px] font-extrabold text-teal-900 dark:text-teal-200">
+                        🎯 Mẫu chứng chỉ nhanh:
+                      </span>
+                      {(
+                        [
+                          {
+                            id: 'pet',
+                            filterGroup: 'pet_reading' as const,
+                            label: 'PET B1 (26c)',
+                            active:
+                              Number(englishParts.pet_part1) === 5 &&
+                              Number(englishParts.pet_part3) === 5 &&
+                              Number(englishParts.pet_part5) === 6 &&
+                              Number(englishParts.vocab_grammar) === 10,
+                          },
+                          {
+                            id: 'toeic',
+                            filterGroup: 'toeic_reading' as const,
+                            label: 'TOEIC Reading (35c)',
+                            active:
+                              Number(englishParts.toeic_part5) === 12 &&
+                              Number(englishParts.toeic_part6) === 8 &&
+                              Number(englishParts.toeic_part7) === 15,
+                          },
+                          {
+                            id: 'vstep',
+                            filterGroup: 'vstep_reading' as const,
+                            label: 'VSTEP B1–C1 (20c)',
+                            active:
+                              Number(englishParts.vstep_reading) === 20 &&
+                              !englishParts.ielts_reading &&
+                              !englishParts.toeic_part5,
+                          },
+                          {
+                            id: 'ielts',
+                            filterGroup: 'ielts_reading' as const,
+                            label: 'IELTS Reading (20c)',
+                            active:
+                              Number(englishParts.ielts_reading) === 20 &&
+                              !englishParts.vstep_reading &&
+                              !englishParts.toeic_part5,
+                          },
+                          {
+                            id: 'grammar',
+                            filterGroup: 'grammar' as const,
+                            label: 'Grammar B1–C1 (20c)',
+                            active:
+                              Number(englishParts.vocab_grammar) === 20 &&
+                              activeEnglishPartsCount === 1,
+                          },
+                          {
+                            id: 'toeic_listening',
+                            filterGroup: 'toeic_listening' as const,
+                            label: '🎧 TOEIC Listening (20c)',
+                            active:
+                              Number(englishParts.toeic_listening) === 20 &&
+                              activeEnglishPartsCount === 1,
+                          },
+                          {
+                            id: 'pet_listening',
+                            filterGroup: 'pet_listening' as const,
+                            label: '🎧 PET Listening (18c)',
+                            active:
+                              Number(englishParts.pet_listening_part2) === 6 &&
+                              Number(englishParts.pet_listening_part3) === 6 &&
+                              Number(englishParts.pet_listening_part4) === 6 &&
+                              activeEnglishPartsCount === 3,
+                          },
+                          {
+                            id: 'vstep_listening',
+                            filterGroup: 'vstep_listening' as const,
+                            label: '🎧 VSTEP Listening (15c)',
+                            active:
+                              Number(englishParts.vstep_listening) === 15 &&
+                              activeEnglishPartsCount === 1,
+                          },
+                        ] as const
+                      ).map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => {
+                            onApplyEnglishCertPreset(preset.id);
+                            setEnglishCertFilter(preset.filterGroup);
+                          }}
+                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                            preset.active
+                              ? 'border-teal-600 bg-teal-600 text-white shadow-xs'
+                              : 'border-teal-300 bg-white text-teal-900 hover:bg-teal-100 dark:border-teal-700 dark:bg-slate-900 dark:text-teal-200 dark:hover:bg-teal-950/60'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1 border-t border-teal-200/70 pt-2 dark:border-teal-800/50">
+                      <span className="mr-1 text-[10px] font-bold uppercase tracking-wide text-teal-800/80 dark:text-teal-300/80">
+                        Lọc nhóm:
+                      </span>
+                      {ENGLISH_CERT_FILTER_OPTIONS.map((opt) => {
+                        const groupTotal =
+                          opt.id === 'all'
+                            ? englishTotalQuestions
+                            : activeConfigs.reduce((sum, cfg) => {
+                                if (cfg.certGroup !== opt.id) return sum;
+                                const v = Number(englishParts[cfg.key]);
+                                return Number.isFinite(v) && v > 0 ? sum + Math.round(v) : sum;
+                              }, 0);
+                        const isSelected = englishCertFilter === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setEnglishCertFilter(opt.id)}
+                            className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold transition ${
+                              isSelected
+                                ? 'border-sky-600 bg-sky-600 text-white shadow-xs'
+                                : groupTotal > 0 && opt.id !== 'all'
+                                  ? 'border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100 dark:border-sky-700 dark:bg-sky-950/50 dark:text-sky-200'
+                                  : 'border-slate-200 bg-white/80 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-300'
+                            }`}
+                          >
+                            {opt.label}
+                            {opt.id !== 'all' && groupTotal > 0 ? ` (${groupTotal})` : ''}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {hiddenSelectedCount > 0 && (
+                      <p className="text-[11px] font-semibold text-teal-800 dark:text-teal-300">
+                        Đang có thêm <strong>{hiddenSelectedCount} câu</strong> thuộc nhóm chứng chỉ khác — bấm{' '}
+                        <button
+                          type="button"
+                          onClick={() => setEnglishCertFilter('all')}
+                          className="underline decoration-dotted hover:text-sky-600"
+                        >
+                          Tất cả
+                        </button>{' '}
+                        nếu muốn xem hoặc phối trộn.
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -1320,7 +1428,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                 )}
 
                 <div className="grid gap-2.5 sm:grid-cols-2">
-                  {activeConfigs.map((cfg) => {
+                  {displayedConfigs.map((cfg) => {
                     const rawCount = Number(englishParts[cfg.key]);
                     const isEnabled = Number.isFinite(rawCount) && rawCount > 0;
                     const isLastActive = isEnabled && activeEnglishPartsCount <= 1;

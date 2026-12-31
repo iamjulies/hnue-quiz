@@ -230,7 +230,7 @@ export function useQuizQuestionsController(params: UseQuizQuestionsControllerPar
     const { questions: balanced, counts, changedCount, mcqCount } =
       balanceMcqAnswerPositions(questions);
     if (mcqCount === 0) {
-      setError('Chưa có câu 4 lựa chọn (MCQ) nào để đảo đều đáp án.');
+      setError('Chưa có câu trắc nghiệm (MCQ) nào để đảo đều đáp án.');
       return;
     }
     pushDiscreteUndoCheckpoint();

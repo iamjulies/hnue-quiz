@@ -249,6 +249,21 @@ export function sanitizeShortAnswerInput(raw: string): string {
   return cleaned.slice(0, 4);
 }
 
+/**
+ * Detects whether a `short_answer` question expects free-text / word / date / time answers
+ * (e.g. Cambridge PET Listening Part 3 gap-fill) instead of a <=4-char THPT numeric value.
+ */
+export function isTextShortAnswerQuestion(question: {
+  short_answers?: string[] | null;
+  passage?: string | null;
+}): boolean {
+  const answers = getNormalizedShortAnswers(question);
+  if (answers.some((ans) => /[\p{L}:/\s]/u.test(ans) || ans.length > 4)) {
+    return true;
+  }
+  return Boolean(question.passage && /```audio\b/i.test(question.passage));
+}
+
 export function buildSharedDropdownChoices(
   items: DropdownMatchItem[],
   deterministicShuffleKey?: string,

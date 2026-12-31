@@ -94,8 +94,14 @@ function buildEnglishPartsSummary(parts: EnglishPartsSelection): string {
   if (parts.toeic_listening) {
     segments.push(`${parts.toeic_listening} câu TOEIC Listening (Part 1–4)`);
   }
-  if (parts.pet_listening) {
-    segments.push(`${parts.pet_listening} câu PET Listening`);
+  if (parts.pet_listening_part2) {
+    segments.push(`${parts.pet_listening_part2} câu PET Listening Part 2 (Hội thoại ngắn 3 lựa chọn A–C)`);
+  }
+  if (parts.pet_listening_part3) {
+    segments.push(`${parts.pet_listening_part3} câu PET Listening Part 3 (Độc thoại điền từ short_answer)`);
+  }
+  if (parts.pet_listening_part4) {
+    segments.push(`${parts.pet_listening_part4} câu PET Listening Part 4 (Phỏng vấn dài 3 lựa chọn A–C)`);
   }
   if (parts.vstep_listening) {
     segments.push(`${parts.vstep_listening} câu VSTEP Listening (B1–C1)`);
@@ -184,7 +190,9 @@ function getEnglishPartsPromptLines(parts: EnglishPartsSelection): string[] {
   if (!parts.vstep_reading) unselectedLabels.push('VSTEP Reading');
   if (!parts.ielts_reading) unselectedLabels.push('IELTS Reading');
   if (!parts.toeic_listening) unselectedLabels.push('TOEIC Listening');
-  if (!parts.pet_listening) unselectedLabels.push('PET Listening');
+  if (!parts.pet_listening_part2) unselectedLabels.push('PET Listening Part 2');
+  if (!parts.pet_listening_part3) unselectedLabels.push('PET Listening Part 3');
+  if (!parts.pet_listening_part4) unselectedLabels.push('PET Listening Part 4');
   if (!parts.vstep_listening) unselectedLabels.push('VSTEP Listening');
 
   const lines: string[] = [
@@ -248,11 +256,27 @@ function getEnglishPartsPromptLines(parts: EnglishPartsSelection): string[] {
         '    (dùng nhãn `Man:`, `Woman:`, `Speaker A:`, `Speaker B:` rõ từng dòng, KHÔNG đọc đáp án lộ trong "content", chỉ rõ câu nghe mấu chốt trong "explanation").',
     );
   }
-  if (parts.pet_listening) {
+  if (parts.pet_listening_part2) {
     lines.push(
-      `  ${idx++}) Cambridge B1 PET Listening (${parts.pet_listening} câu): chia các đoạn hội thoại đời sống / phỏng vấn ngắn 100–220 từ (mỗi nhóm 3–5 câu dùng chung GIỐNG HỆT NHAU 1 "passage"). Mỗi "passage" là block markdown:\n` +
+      `  ${idx++}) Cambridge B1 PET Listening Part 2 (${parts.pet_listening_part2} câu = ${parts.pet_listening_part2} hội thoại ngắn 2 người độc lập, 1 câu/hội thoại): mỗi câu có 1 "passage" RIÊNG dạng block audio 60–90 từ:\n` +
+        '```audio\nurl: \nmaxPlays: 2\ntranscript: |\n  Man: ...\n  Woman: ...\n```\n' +
+        '    (dùng nhãn `Man:`, `Woman:`, `Speaker A:`, `Speaker B:`). TRONG "content": đặt 1 câu dẫn bối cảnh ngắn (VD: "You will hear two friends talking about...") + 1 câu hỏi về ý chính (gist), thái độ, đồng ý/không đồng ý hoặc mục đích người nói. BẮT BUỘC đặt "question_type": "mcq" và mảng "options" CHỈ CÓ ĐÚNG 3 PHƯƠNG ÁN [A, B, C] ("correct_index" từ 0 đến 2 — TUYỆT ĐỐI KHÔNG thêm phương án thứ 4).',
+    );
+  }
+  if (parts.pet_listening_part3) {
+    const monoCount = parts.pet_listening_part3 > 8 ? 2 : 1;
+    lines.push(
+      `  ${idx++}) Cambridge B1 PET Listening Part 3 (${parts.pet_listening_part3} câu điền từ vào ghi chú / biểu mẫu tóm tắt, chia ${monoCount} bài độc thoại ~220–320 từ): các câu trong cùng bài độc thoại BẮT BUỘC có "passage" GIỐNG HỆT NHAU dạng block audio (bài thông báo, hướng dẫn chuyến đi, giới thiệu sự kiện/bảo tàng, bắt đầu transcript bằng câu giới thiệu bối cảnh):\n` +
+        '```audio\nurl: \nmaxPlays: 2\ntranscript: |\n  Narrator: You will hear...\n```\n' +
+        '    BẮT BUỘC đặt "question_type": "short_answer", "options": [], "correct_index": 0, và "short_answers": ["<đáp án nghe trực tiếp>"] (CHỈ điền 1–2 từ tiếng Anh, con số, ngày tháng hoặc giờ xuất hiện nguyên dạng trong audio — KHÔNG đổi thì/dạng từ; có thể kèm biến thể viết tương đương nếu là giờ/ngày như ["5.30", "5:30"]). TRONG "content": viết tóm tắt dạng notes/form có chỗ trống `_______`, câu chữ xung quanh chỗ trống PHẢI paraphrase so với transcript, còn trong transcript có 1–2 chi tiết gây nhiễu tự nhiên.',
+    );
+  }
+  if (parts.pet_listening_part4) {
+    const intCount = parts.pet_listening_part4 > 8 ? 2 : 1;
+    lines.push(
+      `  ${idx++}) Cambridge B1 PET Listening Part 4 (${parts.pet_listening_part4} câu, chia ${intCount} bài phỏng vấn dài ~350–480 từ giữa MC/người dẫn và khách mời): các câu trong cùng bài phỏng vấn BẮT BUỘC có "passage" GIỐNG HỆT NHAU dạng block audio:\n` +
         '```audio\nurl: \nmaxPlays: 2\ntranscript: |\n  Speaker A: ...\n  Speaker B: ...\n```\n' +
-        '    (dùng nhãn `Man:`, `Woman:`, `Speaker A:`, `Speaker B:`; hỏi main idea, attitude, agreement, factual detail paraphrase).',
+        '    (`Speaker A:` là host, `Speaker B:` là khách mời). Các câu hỏi đi theo ĐÚNG THỨ TỰ thông tin trong bài phỏng vấn, dùng paraphrase ở cả câu hỏi lẫn đáp án, kiểm tra chi tiết kết hợp cảm nhận/ý kiến của khách mời. BẮT BUỘC đặt "question_type": "mcq" và mảng "options" CHỈ CÓ ĐÚNG 3 PHƯƠNG ÁN [A, B, C] ("correct_index" từ 0 đến 2 — TUYỆT ĐỐI KHÔNG thêm phương án thứ 4).',
     );
   }
   if (parts.vstep_listening) {
@@ -334,15 +358,23 @@ function getProfilePromptSection(
     case 'english': {
       const hasCustomParts = getEnglishPartsTotal(englishParts) > 0;
       const isThptEng = hasThptEnglishParts(englishParts);
+      const hasPet3Opt =
+        Number(englishParts?.pet_listening_part2) > 0 ||
+        Number(englishParts?.pet_listening_part4) > 0;
+      const hasPetPart3 = Number(englishParts?.pet_listening_part3) > 0;
       const expLang =
         language === 'en'
           ? 'Tiếng Anh học thuật ngắn gọn (100% EN)'
           : 'Tiếng Việt ngắn gọn';
+      const optSpecDesc =
+        hasPet3Opt || hasPetPart3
+          ? '"options" chuẩn từng phần (3 lựa chọn A–C cho PET Listening Part 2/4; "options": [] + "short_answers" cho PET Listening Part 3; 4 lựa chọn A–D cho các phần khác)'
+          : '4 "options"';
       return [
         isThptEng
           ? 'ĐẶC THÙ TIẾNG ANH ĐỀ MINH HỌA THPT 2025–2026 (BỘ GD&ĐT):'
           : 'ĐẶC THÙ TIẾNG ANH QUỐC TẾ (PET / TOEIC / VSTEP / IELTS / GRAMMAR):',
-        `- "passage" (nếu có), "content" và 4 "options" viết 100% Tiếng Anh CEFR ${
+        `- "passage" (nếu có), "content" và ${optSpecDesc} viết 100% Tiếng Anh CEFR ${
           isThptEng ? 'B1–B2 chuẩn Đề Minh Họa THPT Quốc gia' : 'chuẩn chứng chỉ (A2–C1)'
         }; riêng "explanation" viết bằng ${expLang}, chỉ rõ từ vựng/collocation/ngữ pháp hoặc dẫn chứng đoạn văn.`,
         ...(isThptEng
@@ -757,13 +789,22 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
   const hasCalculationFocus =
     profile === 'chemistry' || profile === 'math_it' || profile === 'general';
 
+  const hasPetListening3Opt =
+    profile === 'english' &&
+    (Number(sanitizedParts.pet_listening_part2) > 0 ||
+      Number(sanitizedParts.pet_listening_part4) > 0);
+  const hasPetListeningPart3 =
+    profile === 'english' && Number(sanitizedParts.pet_listening_part3) > 0;
+
   const mcqRules =
     profile === 'english'
       ? [
           'QUY TẮC CHỐNG ĐOÁN MÒ & CHUẨN MCQ TIẾNG ANH:',
-          '- 4 options tương đương độ dài (chênh ≤ 20–30%), cùng từ loại/cấu trúc; KHÔNG chêm chú thích/dịch nghĩa trong (...) vào riêng đáp án đúng; CẤM phương án gộp ("All/None of the above", "Both A and B"); KHÔNG copy nguyên văn từ khóa câu dẫn vào riêng đáp án đúng (paraphrase ở B1).',
+          hasPetListening3Opt || hasPetListeningPart3
+            ? '- SỐ PHƯƠNG ÁN THEO TỪNG PHẦN: Câu PET Listening Part 2 & Part 4 BẮT BUỘC CHỈ CÓ ĐÚNG 3 phương án ("options" dài đúng 3 phần tử A, B, C, "correct_index" 0..2, CẤM thêm phương án thứ 4); câu PET Listening Part 3 BẮT BUỘC dùng "question_type": "short_answer" ("options": [], "short_answers": ["..."]); các phần trắc nghiệm còn lại dùng 4 phương án A, B, C, D. Trong cùng 1 câu, các options tương đương độ dài (chênh ≤ 20–30%), cùng từ loại/cấu trúc; KHÔNG chêm chú thích/dịch nghĩa trong (...) vào riêng đáp án đúng; CẤM phương án gộp ("All/None of the above", "Both A and B").'
+            : '- 4 options tương đương độ dài (chênh ≤ 20–30%), cùng từ loại/cấu trúc; KHÔNG chêm chú thích/dịch nghĩa trong (...) vào riêng đáp án đúng; CẤM phương án gộp ("All/None of the above", "Both A and B"); KHÔNG copy nguyên văn từ khóa câu dẫn vào riêng đáp án đúng (paraphrase ở B1).',
           '- CẤM TỪ TUYỆT ĐỐI làm lộ đáp án sai (only, never, always, every, completely, solely, exclusively, merely / chỉ, không bao giờ, luôn luôn, mọi, tất cả, hoàn toàn, duy nhất, tuyệt đối); giữ giọng trung tính ngang nhau.',
-          '- CÂN BẰNG SẮC THÁI TÍCH CỰC/TIÊU CỰC: 4 options theo dạng 4 cùng sắc thái, 2–2, hoặc 3–1 (đáp án đúng phải nằm trong nhóm 3 câu cùng sắc thái, CẤM đứng lẻ loi 1 sắc thái).',
+          '- CÂN BẰNG SẮC THÁI TÍCH CỰC/TIÊU CỰC: các options theo dạng cùng sắc thái, cân bằng 2–2 hoặc nhóm đa số (đáp án đúng không đứng lẻ loi 1 sắc thái).',
           '- CẤM GẮN CHỮ CÁI ĐÁP ÁN TRONG "explanation": TUYỆT ĐỐI CẤM nhắc chữ cái vị trí (A, B, C, D, option A/B/C/D, answer C/D) trong "explanation" vì hệ thống sẽ đảo ngẫu nhiên thứ tự phương án khi thi; bắt buộc giải thích trực tiếp bằng nội dung/từ vựng cốt lõi của đáp án đúng và vì sao các nội dung nhiễu sai (CHỈ giữ (1)–(k) cho các nhận định cố định nằm trong đề bài "content").',
           '- Tránh lặp cùng "correct_index" liên tiếp; câu nhiều ý dùng \\n\\n tách câu dẫn và \\n từng ý.',
         ]
@@ -850,10 +891,14 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
   const leadPromptLine =
     profile === 'english'
       ? englishBreakdown
-        ? `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng ${
+        ? `Hãy biên soạn đúng ${effectiveCount} câu hỏi ${
+            hasPetListening3Opt || hasPetListeningPart3
+              ? '(theo đúng quy cách từng phần: 3 lựa chọn A–C / điền từ short_answer / 4 lựa chọn A–D nếu có'
+              : 'trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng'
+          } ${
             isThptEnglish
               ? 'theo Đề Minh Họa Tốt nghiệp THPT Quốc gia 2025–2026 của Bộ GD&ĐT'
-              : 'theo form Cambridge B1 Preliminary PET'
+              : 'theo form Cambridge B1 Preliminary PET / chứng chỉ Tiếng Anh'
           }) gồm: ${englishBreakdown}.`
         : `Hãy biên soạn đúng ${effectiveCount} câu hỏi trắc nghiệm khách quan (4 lựa chọn A, B, C, D, chỉ 1 đáp án đúng) ${
             isThptEnglish
@@ -1112,10 +1157,31 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
         : '- Với mỗi câu "true_false": mảng "options" và "tf_answers" có độ dài bằng nhau (4–10 phần tử), phân bổ đa dạng.'
       : '';
 
+  const engSanitizedParts =
+    profile === 'english' ? sanitizeEnglishParts(params.englishParts) : {};
+  const hasEng3OptMcq =
+    profile === 'english' &&
+    (Number(engSanitizedParts.pet_listening_part2) > 0 ||
+      Number(engSanitizedParts.pet_listening_part4) > 0);
+  const hasEngShortAns =
+    profile === 'english' && Number(engSanitizedParts.pet_listening_part3) > 0;
+  const hasOnly3OptEngMcq =
+    hasEng3OptMcq &&
+    getEnglishPartsTotal(engSanitizedParts) ===
+      Number(engSanitizedParts.pet_listening_part2 || 0) +
+        Number(engSanitizedParts.pet_listening_part3 || 0) +
+        Number(engSanitizedParts.pet_listening_part4 || 0);
+
   const shortJsonConstraint =
-    resolvedFormat.shortAnswerCount > 0
-      ? '- Với mỗi câu "short_answer": đặt "options": [], "correct_index": 0 và "short_answers": ["<số nguyên hoặc số thập phân gọn <= 4 ký tự, không đơn vị, không phân số>"].'
-      : '';
+    hasEngShortAns
+      ? '- Với mỗi câu PET Listening Part 3 ("question_type": "short_answer"): đặt "options": [], "correct_index": 0 và "short_answers": ["<1–2 từ tiếng Anh, số, ngày hoặc giờ nghe trực tiếp trong transcript>"] (không đổi dạng từ; có thể thêm biến thể giờ/ngày hợp lệ nếu cần).'
+      : resolvedFormat.shortAnswerCount > 0
+        ? '- Với mỗi câu "short_answer": đặt "options": [], "correct_index": 0 và "short_answers": ["<số nguyên hoặc số thập phân gọn <= 4 ký tự, không đơn vị, không phân số>"].'
+        : '';
+
+  const eng3OptJsonConstraint = hasEng3OptMcq
+    ? '- Với mỗi câu PET Listening Part 2 & Part 4 ("question_type": "mcq"): mảng "options" CHỈ GỒM ĐÚNG 3 PHƯƠNG ÁN [A, B, C] ("correct_index" từ 0 đến 2), TUYỆT ĐỐI KHÔNG thêm phương án thứ 4.'
+    : '';
 
   const multiSelectJsonConstraint =
     resolvedFormat.multiSelectCount > 0
@@ -1131,7 +1197,9 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
   if (resolvedFormat.mcqCount > 0) answerFieldsPresent.push('"correct_index"');
   if (resolvedFormat.multiSelectCount > 0) answerFieldsPresent.push('"correct_indices"');
   if (resolvedFormat.trueFalseCount > 0) answerFieldsPresent.push('"tf_answers"');
-  if (resolvedFormat.shortAnswerCount > 0) answerFieldsPresent.push('"short_answers"');
+  if (resolvedFormat.shortAnswerCount > 0 || hasEngShortAns) {
+    answerFieldsPresent.push('"short_answers"');
+  }
   if (resolvedFormat.dropdownMatchCount > 0) answerFieldsPresent.push('"match_items"');
   const answerFieldsSummary =
     answerFieldsPresent.length > 0 ? answerFieldsPresent.join(' / ') : '"correct_index"';
@@ -1140,6 +1208,7 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
     '- Xuất TOÀN BỘ kết quả vào DUY NHẤT 1 khối ```json ... ``` (KHÔNG văn bản ngoài code block).',
     `- Luôn viết "explanation" TRƯỚC khi chốt ${answerFieldsSummary} để lời giải và đáp án khớp 100%.`,
     '- Định dạng "explanation" ở MỌI dạng câu: dùng `\\n` (KHÔNG xuống dòng vật lý trong chuỗi JSON) tách từng ý/bước rõ ràng — tính toán/short_answer tách `Bước 1: ...\\nBước 2: ...\\n→ Kết quả: ...`; câu nhiều nhận định cố định trong "content" dùng `(1) Đúng vì ...\\n(2) Sai vì ...`; câu "true_false" hoặc "dropdown_match" dùng `a) ...\\nb) ...`; câu "mcq" và "multi_select" TUYỆT ĐỐI KHÔNG nhắc chữ cái A/B/C/D mà giải thích thẳng bằng nội dung cốt lõi của phương án đúng và vì sao các nội dung nhiễu sai.',
+    eng3OptJsonConstraint,
     tfJsonConstraint,
     shortJsonConstraint,
     multiSelectJsonConstraint,
@@ -1149,11 +1218,15 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
     .filter(Boolean)
     .join('\n');
 
+  const mcqOptionsForSample = hasOnly3OptEngMcq
+    ? '["Option A", "Option B", "Option C"]'
+    : optionsSample;
+
   const mcqSampleBlock = `  {
     "question_type": "mcq",
     "passage": "",
     "content": "${contentSample}",
-    "options": ${optionsSample},
+    "options": ${mcqOptionsForSample},
     "explanation": "${explanationSample}",
     "correct_index": 0,
     "difficulty": "easy"
@@ -1225,6 +1298,18 @@ ${sampleOptsJson}
   if (resolvedFormat.multiSelectCount > 0) sampleBlocks.push(multiSelectSampleBlock);
   if (resolvedFormat.trueFalseCount > 0) sampleBlocks.push(tfSampleBlock);
   if (resolvedFormat.shortAnswerCount > 0) sampleBlocks.push(shortSampleBlock);
+  if (hasEngShortAns) {
+    sampleBlocks.push(`  {
+    "question_type": "short_answer",
+    "passage": "\`\`\`audio\\nurl: \\nmaxPlays: 2\\ntranscript: |\\n  Narrator: You will hear a guide talking about a museum visit...\\n\`\`\`",
+    "content": "Museum Visit Notes\\nMeeting place: outside the _______",
+    "options": [],
+    "explanation": "Trong bài nghe người hướng dẫn nói sẽ tập trung bên ngoài thư viện (library).",
+    "correct_index": 0,
+    "short_answers": ["library"],
+    "difficulty": "easy"
+  }`);
+  }
   if (resolvedFormat.dropdownMatchCount > 0) sampleBlocks.push(dropdownMatchSampleBlock);
   const sampleArrayBody = sampleBlocks.length > 0 ? sampleBlocks.join(',\n') : mcqSampleBlock;
 

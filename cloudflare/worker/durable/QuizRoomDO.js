@@ -971,10 +971,10 @@ export class QuizRoomDO extends DurableObject {
         const q = this.getQuestion(targetQIdx);
         const qType = q?.question_type || 'mcq';
         const opts = Array.isArray(q?.options) ? q.options : [];
-        if (!q || qType !== 'mcq' || opts.length < 4) {
+        if (!q || qType !== 'mcq' || opts.length < 3) {
           this.sendToPlayer(pid, {
             type: 'arena_error',
-            message: 'Thẻ 50/50 chỉ dùng được cho câu trắc nghiệm 4 đáp án!',
+            message: 'Thẻ 50/50 chỉ dùng được cho câu trắc nghiệm 3–4 đáp án!',
           });
           return;
         }
@@ -989,7 +989,8 @@ export class QuizRoomDO extends DurableObject {
           const j = rArr[0] % (i + 1);
           [wrongIndices[i], wrongIndices[j]] = [wrongIndices[j], wrongIndices[i]];
         }
-        const eliminateIndices = wrongIndices.slice(0, 2);
+        const eliminateCount = opts.length >= 4 ? 2 : 1;
+        const eliminateIndices = wrongIndices.slice(0, eliminateCount);
 
         hand.splice(cardIdx, 1);
         player.powerUps = hand;

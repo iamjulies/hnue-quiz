@@ -177,12 +177,17 @@ export function mapSwitchQuestionType(
       };
     }
     const mcqOpts = [...q.options];
-    while (mcqOpts.length < 4) mcqOpts.push('');
+    if (mcqOpts.length === 0) {
+      while (mcqOpts.length < 4) mcqOpts.push('');
+    } else {
+      while (mcqOpts.length < 2) mcqOpts.push('');
+    }
+    const cappedMcq = mcqOpts.slice(0, 6);
     return {
       ...q,
       question_type: 'mcq',
-      options: mcqOpts.slice(0, 4),
-      correct_index: Math.max(0, Math.min(3, q.correct_index || 0)),
+      options: cappedMcq,
+      correct_index: Math.max(0, Math.min(cappedMcq.length - 1, q.correct_index || 0)),
     };
   });
 }

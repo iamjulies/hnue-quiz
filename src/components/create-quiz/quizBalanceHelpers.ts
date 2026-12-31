@@ -12,8 +12,8 @@ function makeTempId(): string {
 }
 
 /**
- * Xáo trộn vị trí 4 phương án A/B/C/D của các câu MCQ sao cho phân bổ đáp án đúng
- * (A, B, C, D) đồng đều nhất có thể, đồng thời giữ nguyên nội dung từng phương án.
+ * Xáo trộn vị trí phương án (2–6 lựa chọn, chuẩn nhất 3 hoặc 4 lựa chọn) của các câu MCQ
+ * sao cho phân bổ đáp án đúng đồng đều nhất có thể, đồng thời giữ nguyên nội dung từng phương án.
  */
 export function balanceMcqAnswerPositions(questions: DraftQuestion[]): {
   questions: DraftQuestion[];
@@ -21,14 +21,25 @@ export function balanceMcqAnswerPositions(questions: DraftQuestion[]): {
   changedCount: number;
   mcqCount: number;
 } {
-  const mcqIndices: number[] = [];
+  const mcqIndicesByOptCount = new Map<number, number[]>();
+  let totalMcqCount = 0;
+
   questions.forEach((q, idx) => {
-    if (q.question_type === 'mcq' && Array.isArray(q.options) && q.options.length === 4) {
-      mcqIndices.push(idx);
+    if (
+      q.question_type === 'mcq' &&
+      Array.isArray(q.options) &&
+      q.options.length >= 2 &&
+      q.options.length <= 6
+    ) {
+      const len = q.options.length;
+      const bucket = mcqIndicesByOptCount.get(len) ?? [];
+      bucket.push(idx);
+      mcqIndicesByOptCount.set(len, bucket);
+      totalMcqCount += 1;
     }
   });
 
-  if (mcqIndices.length === 0) {
+  if (totalMcqCount === 0) {
     return {
       questions,
       counts: [0, 0, 0, 0],
@@ -37,17 +48,17 @@ export function balanceMcqAnswerPositions(questions: DraftQuestion[]): {
     };
   }
 
-  // Tạo danh sách target index [0,1,2,3] đều nhau rồi xáo trộn ngẫu nhiên
-  const shuffledOrder = [...mcqIndices];
-  for (let i = shuffledOrder.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [shuffledOrder[i], shuffledOrder[j]] = [shuffledOrder[j], shuffledOrder[i]];
-  }
-
   const targetByQuestionIdx = new Map<number, number>();
-  shuffledOrder.forEach((qIdx, pos) => {
-    targetByQuestionIdx.set(qIdx, pos % 4);
-  });
+  for (const [optLen, indices] of mcqIndicesByOptCount.entries()) {
+    const shuffledOrder = [...indices];
+    for (let i = shuffledOrder.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffledOrder[i], shuffledOrder[j]] = [shuffledOrder[j], shuffledOrder[i]];
+    }
+    shuffledOrder.forEach((qIdx, pos) => {
+      targetByQuestionIdx.set(qIdx, pos % optLen);
+    });
+  }
 
   let changedCount = 0;
   const counts: [number, number, number, number] = [0, 0, 0, 0];
@@ -56,12 +67,13 @@ export function balanceMcqAnswerPositions(questions: DraftQuestion[]): {
     const targetIdx = targetByQuestionIdx.get(idx);
     if (targetIdx === undefined) return q;
 
+    const optLen = q.options.length;
     const safeCorrectIdx =
-      q.correct_index >= 0 && q.correct_index < 4 ? q.correct_index : 0;
+      q.correct_index >= 0 && q.correct_index < optLen ? q.correct_index : 0;
     const correctText = q.options[safeCorrectIdx] ?? '';
     const distractors = q.options.filter((_, oIdx) => oIdx !== safeCorrectIdx);
 
-    // Xáo nhẹ 3 phương án nhiễu
+    // Xáo nhẹ các phương án nhiễu
     for (let i = distractors.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [distractors[i], distractors[j]] = [distractors[j], distractors[i]];
@@ -69,7 +81,7 @@ export function balanceMcqAnswerPositions(questions: DraftQuestion[]): {
 
     const nextOptions: string[] = [];
     let dCursor = 0;
-    for (let slot = 0; slot < 4; slot++) {
+    for (let slot = 0; slot < optLen; slot++) {
       if (slot === targetIdx) {
         nextOptions.push(correctText);
       } else {
@@ -77,7 +89,9 @@ export function balanceMcqAnswerPositions(questions: DraftQuestion[]): {
       }
     }
 
-    counts[targetIdx] += 1;
+    if (targetIdx < 4) {
+      counts[targetIdx] += 1;
+    }
 
     const optionsChanged = nextOptions.some((opt, i) => opt !== q.options[i]);
     if (targetIdx !== safeCorrectIdx || optionsChanged) {
@@ -95,7 +109,7 @@ export function balanceMcqAnswerPositions(questions: DraftQuestion[]): {
     questions: nextQuestions,
     counts,
     changedCount,
-    mcqCount: mcqIndices.length,
+    mcqCount: totalMcqCount,
   };
 }
 

@@ -494,16 +494,19 @@ function stripOptionPrefix(text: string): string {
 }
 
 export function rebalanceMcqCorrectIndices(questions: DraftQuestion[]): DraftQuestion[] {
-  let mcqSeen = 0;
+  const seenByOptionCount = new Map<number, number>();
   return questions.map((q) => {
-    if ((q.question_type ?? 'mcq') !== 'mcq' || q.options.length !== 4) {
+    const optCount = Array.isArray(q.options) ? q.options.length : 0;
+    if ((q.question_type ?? 'mcq') !== 'mcq' || optCount < 2 || optCount > 6) {
       return q;
     }
-    const targetIdx = mcqSeen % 4;
-    mcqSeen += 1;
-    const currentIdx = Number.isInteger(q.correct_index) && q.correct_index >= 0 && q.correct_index < 4
-      ? q.correct_index
-      : 0;
+    const seen = seenByOptionCount.get(optCount) ?? 0;
+    const targetIdx = seen % optCount;
+    seenByOptionCount.set(optCount, seen + 1);
+    const currentIdx =
+      Number.isInteger(q.correct_index) && q.correct_index >= 0 && q.correct_index < optCount
+        ? q.correct_index
+        : 0;
     if (currentIdx === targetIdx) {
       return q;
     }
@@ -724,14 +727,11 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
         return i % 2 === 0;
       });
     } else {
-      const paddedMcq = [...rawOptions];
-      while (paddedMcq.length < 4) paddedMcq.push(`Phương án ${paddedMcq.length + 1}`);
-      options = [
-        stripOptionPrefix(paddedMcq[0]),
-        stripOptionPrefix(paddedMcq[1]),
-        stripOptionPrefix(paddedMcq[2]),
-        stripOptionPrefix(paddedMcq[3]),
-      ];
+      const cleanedMcq = rawOptions.slice(0, 6).map(stripOptionPrefix);
+      while (cleanedMcq.length < 2) {
+        cleanedMcq.push(`Phương án ${cleanedMcq.length + 1}`);
+      }
+      options = cleanedMcq;
     }
 
     let correctIdx = Number(obj.correct_index ?? obj.correctIndex ?? 0);
@@ -739,7 +739,7 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
       questionType !== 'mcq' ||
       !Number.isInteger(correctIdx) ||
       correctIdx < 0 ||
-      correctIdx > 3
+      correctIdx >= options.length
     ) {
       correctIdx = 0;
     }
