@@ -6,7 +6,7 @@ import { checkKvRateLimit, rateLimitResponse } from '../lib/siteStatus.js';
 // ============================================================================
 
 const AI_IMAGE_MODEL = '@cf/black-forest-labs/flux-1-schnell';
-const AI_IMAGE_NUM_STEPS = 4;
+const AI_IMAGE_NUM_STEPS = 8;
 const SAFE_PREFIX = 'Family-friendly black-and-white textbook line-art illustration of everyday objects: ';
 
 const NSFW_SOFTEN_RULES = [

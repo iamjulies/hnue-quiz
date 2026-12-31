@@ -265,8 +265,11 @@ function getEnglishPartsPromptLines(parts: EnglishPartsSelection): string[] {
       `  ${idx++}) Cambridge B1 PET Listening Part 1 (${parts.pet_listening_part1} câu chọn tranh A–C = ${parts.pet_listening_part1} tình huống đời sống ngắn độc lập 55–85 từ): mỗi câu có 1 "passage" RIÊNG dạng block audio:\n` +
         '```audio\nurl: \nmaxPlays: 2\ntranscript: |\n  Man: ...\n  Woman: ...\n```\n' +
         '    (dùng nhãn `Man:`, `Woman:`, `Speaker A:`, `Speaker B:`, hoặc `Narrator:` cho độc thoại thông báo). BẮT BUỘC GÂY NHIỄU ĐỦ CẢ 3 HÌNH: chi tiết của cả 3 phương án A, B, C đều phải được nhắc tới trong transcript (người nói cân nhắc/loại trừ 2 phương án sai trước khi chốt đáp án đúng). Đặt "question_type": "mcq", chỉ dùng ĐÚNG 3 phương án ("correct_index" từ 0 đến 2) theo **CHIẾN LƯỢC HYBRID**:\n' +
-        '    • **Nhóm A — Câu hỏi Giờ giấc (đồng hồ kim/số), Thời tiết, Lịch / Ngày tháng, Vé / Nhãn giá / Bảng thông tin, Sơ đồ đường đi / La bàn, Biển báo đơn giản:** vẽ thẳng **3 khối ` ```svg ` line-art chuẩn xác** (`viewBox="0 0 180 130"`, `stroke="currentColor"`, `fill="none"`, `stroke-width="2"`, KHÔNG ghi chữ A/B/C trong SVG) vào 3 phần tử của `"options"` (KHÔNG cần `option_image_prompts`). Riêng **đồng hồ kim**, BẮT BUỘC tính CHÍNH XÁC tọa độ góc kim giờ (`30°/giờ + 0.5°×phút`, VD `8:30` thì kim giờ nằm giữa số 8 và 9) & kim phút (`6°/phút`), kèm vạch `12, 3, 6, 9`.\n' +
-        '    • **Nhóm B — Câu hỏi tình huống đời sống giàu chi tiết (đồ vật, quần áo, món ăn, phòng ốc, hoạt động, phương tiện, vị trí...):** xuất thêm `"option_image_prompts": ["...", "...", "..."]` gồm **3 prompt tiếng Anh** rõ ràng, khác biệt chính xác đúng chi tiết bẫy của A, B, C theo style: `clean black-and-white line illustration, Cambridge exam picture style, white background, no text, no letters, centered object, <chi tiết bẫy>` (để người soạn bấm vẽ ảnh AI bằng Workers AI). TRÁNH tuyệt đối các từ dễ kích nhầm bộ lọc ảnh (`bed`, `bedroom`, `bath`, `shower`, `swimsuit`, `bikini`, `shorts`, `girl`, `boy`, `woman`, `man`, `hot`, `wet`, `wine`, `beer`, `knife`, `naked`), ưu tiên danh từ đồ vật/cảnh công cộng trung tính (`person`, `student`, `park`, `cafe`, `study desk`, `suitcase`, `umbrella`, `bicycle`, `backpack`, `jacket`, `juice cup`, `spoon`); ĐỒNG THỜI vẫn điền 3 khối ` ```svg ` line-art tối giản trong `"options"` (`viewBox="0 0 180 130"`, KHÔNG ghi chữ A/B/C) làm **hình fallback nhẹ** hiển thị ngay khi chưa bấm vẽ ảnh AI.\n' +
+        '    • **Nhóm A — Câu hỏi Giờ giấc (đồng hồ kim/số), Ngày tháng / Lịch, Thời tiết, Số lượng / Hình học, Vé / Nhãn giá, Sơ đồ đường đi / Biển báo:** ƯU TIÊN DÙNG SVG TRỰC TIẾP để chính xác 100%: vẽ **3 khối ` ```svg ` line-art chuẩn xác** (`viewBox="0 0 180 130"`, `stroke="currentColor"`, `fill="none"`, `stroke-width="2"`, KHÔNG ghi chữ A/B/C trong SVG) vào 3 phần tử của `"options"` (KHÔNG xuất `option_image_prompts`). Riêng **đồng hồ kim**, BẮT BUỘC tính CHÍNH XÁC tọa độ góc kim giờ (`30°/giờ + 0.5°×phút`, VD `8:30` thì kim giờ nằm giữa số 8 và 9) & kim phút (`6°/phút`), kèm vạch `12, 3, 6, 9`.\n' +
+        '    • **Nhóm B — Câu hỏi tình huống đời sống (phương tiện, hành lý, đồ vật, nhạc cụ, hoạt động, bối cảnh công cộng...):** xuất thêm `"option_image_prompts": ["...", "...", "..."]` gồm **3 prompt tiếng Anh** vẽ tranh AI bằng Workers AI; ĐỒNG THỜI vẫn điền 3 khối ` ```svg ` line-art tối giản trong `"options"` (`viewBox="0 0 180 130"`, KHÔNG ghi chữ A/B/C) làm **hình fallback nhẹ**. QUY TẮC BẮT BUỘC CHO `option_image_prompts`:\n' +
+        '      1) **Khác biệt rõ rệt về VẬT THỂ hoặc BỐI CẢNH CHÍNH:** 3 tranh A, B, C phải là 3 vật thể/bối cảnh khác nhau hoàn toàn để tranh vẽ ra dễ phân biệt 100% (VD: xe đạp vs xe buýt vs tàu hỏa; vali kéo vs ba lô vs túi xách tay; cây đàn guitar vs máy ảnh vs bộ cọ vẽ; rạp chiếu phim vs thư viện vs công viên). CẤM chỉ đổi chi tiết nhỏ khó nhìn như vị trí một món đồ tí hon hay hoa văn áo.\n' +
+        '      2) **CẤM TUYỆT ĐỐI TỪ PHỦ ĐỊNH** (`no`, `without`, `not`, `never`, `empty`, `missing` — ngay cả `no text`/`no letters` cũng CẤM vì model vẽ dễ vẽ ngược lại!). Chỉ dùng cụm khẳng định thuần túy theo mẫu: `clean black-and-white textbook line-art illustration, isolated single subject on plain pure white background, centered composition, bold crisp outlines, <vật thể/bối cảnh chính>`.\n' +
+        '      3) Tránh các từ dễ kích nhầm bộ lọc an toàn (`bed`, `bedroom`, `bath`, `shower`, `swimsuit`, `bikini`, `shorts`, `girl`, `boy`, `woman`, `man`, `hot`, `wet`, `wine`, `beer`, `knife`, `naked`), ưu tiên danh từ đồ vật & cảnh công cộng trung tính (`person`, `student`, `park`, `cafe`, `study desk`, `suitcase`, `umbrella`, `bicycle`, `backpack`, `jacket`, `juice cup`, `spoon`).\n' +
         '    • (CẤM `<script>`, `on*`, `<image>`, link ngoài trong SVG fallback).',
     );
   }
@@ -1198,7 +1201,7 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
         : '';
 
   const eng3OptJsonConstraint = hasEng3OptMcq
-    ? '- Với mỗi câu PET Listening Part 1, Part 2 & Part 4 ("question_type": "mcq"): mảng "options" CHỈ GỒM ĐÚNG 3 PHƯƠNG ÁN [A, B, C] ("correct_index" từ 0 đến 2), TUYỆT ĐỐI KHÔNG thêm phương án thứ 4. Với các câu PET Listening Part 1 về đồ vật/phòng ốc/hoạt động/phương tiện/tình huống đời sống, thêm "option_image_prompts" (mảng 3 chuỗi mô tả tiếng Anh style "clean black-and-white line illustration, white background, no text") kèm 3 SVG fallback nhẹ trong "options".'
+    ? '- Với mỗi câu PET Listening Part 1, Part 2 & Part 4 ("question_type": "mcq"): mảng "options" CHỈ GỒM ĐÚNG 3 PHƯƠNG ÁN [A, B, C] ("correct_index" từ 0 đến 2), TUYỆT ĐỐI KHÔNG thêm phương án thứ 4. Với câu PET Listening Part 1 tình huống đời sống, thêm "option_image_prompts" (mảng 3 mô tả khẳng định hoàn toàn bằng tiếng Anh — CẤM từ phủ định như no/without/not — mô tả 3 vật thể/bối cảnh chính khác biệt rõ rệt, style "clean black-and-white textbook line-art illustration, isolated single subject on plain pure white background, centered composition, bold crisp outlines") kèm 3 SVG fallback nhẹ trong "options".'
     : '';
 
   const multiSelectJsonConstraint =
@@ -1329,19 +1332,19 @@ ${sampleOptsJson}
   },
   {
     "question_type": "mcq",
-    "passage": "\`\`\`audio\\nurl: \\nmaxPlays: 2\\ntranscript: |\\n  Woman: Where did you leave my umbrella? Is it next to the sofa?\\n  Man: I moved it off the chair earlier and put it inside the hallway stand behind the umbrella bucket.\\n  Woman: Oh great, right by the front door!\\n\`\`\`",
-    "content": "Where is the umbrella now?",
+    "passage": "\`\`\`audio\\nurl: \\nmaxPlays: 2\\ntranscript: |\\n  Speaker A: Are you bringing the large rolling suitcase for the weekend trip?\\n  Speaker B: I thought about the suitcase, or maybe just a small handbag, but my hiking backpack is much easier to carry on the train.\\n  Speaker A: Good choice, a backpack fits right overhead!\\n\`\`\`",
+    "content": "Which bag will the speaker take on the trip?",
     "options": [
-      "\`\`\`svg\\n<svg viewBox=\\"0 0 180 130\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"2\\"><rect x=\\"35\\" y=\\"55\\" width=\\"90\\" height=\\"42\\" rx=\\"6\\"/><path d=\\"M135 50v48M135 50a10 10 0 0 1 20 0\\"/></svg>\\n\`\`\`",
-      "\`\`\`svg\\n<svg viewBox=\\"0 0 180 130\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"2\\"><rect x=\\"50\\" y=\\"60\\" width=\\"46\\" height=\\"38\\"/><path d=\\"M60 46h26M73 46v44\\"/></svg>\\n\`\`\`",
-      "\`\`\`svg\\n<svg viewBox=\\"0 0 180 130\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"2\\"><rect x=\\"28\\" y=\\"24\\" width=\\"46\\" height=\\"80\\"/><rect x=\\"96\\" y=\\"58\\" width=\\"34\\" height=\\"46\\"/><path d=\\"M113 38v40M113 38a9 9 0 0 1 18 0\\"/></svg>\\n\`\`\`"
+      "\`\`\`svg\\n<svg viewBox=\\"0 0 180 130\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"2\\"><rect x=\\"60\\" y=\\"34\\" width=\\"60\\" height=\\"72\\" rx=\\"6\\"/><path d=\\"M76 34V22h28v12\\"/><circle cx=\\"72\\" cy=\\"110\\" r=\\"4\\"/><circle cx=\\"108\\" cy=\\"110\\" r=\\"4\\"/></svg>\\n\`\`\`",
+      "\`\`\`svg\\n<svg viewBox=\\"0 0 180 130\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"2\\"><path d=\\"M54 56h72l-6 48H60z\\"/><path d=\\"M72 56a18 18 0 0 1 36 0\\"/></svg>\\n\`\`\`",
+      "\`\`\`svg\\n<svg viewBox=\\"0 0 180 130\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"2\\"><rect x=\\"58\\" y=\\"38\\" width=\\"64\\" height=\\"68\\" rx=\\"14\\"/><path d=\\"M74 38v-8a16 16 0 0 1 32 0v8\\"/><rect x=\\"70\\" y=\\"68\\" width=\\"40\\" height=\\"24\\" rx=\\"4\\"/></svg>\\n\`\`\`"
     ],
     "option_image_prompts": [
-      "clean black-and-white line illustration, white background, no text, folded umbrella leaning beside a living room sofa",
-      "clean black-and-white line illustration, white background, no text, folded umbrella lying flat across a wooden dining chair",
-      "clean black-and-white line illustration, white background, no text, folded umbrella standing inside a hallway stand beside a closed front door"
+      "clean black-and-white textbook line-art illustration, isolated single subject on plain pure white background, centered composition, bold crisp outlines, one large hard-shell rolling suitcase with extendable top handle and bottom wheels",
+      "clean black-and-white textbook line-art illustration, isolated single subject on plain pure white background, centered composition, bold crisp outlines, one small ladies tote handbag with short curved handles",
+      "clean black-and-white textbook line-art illustration, isolated single subject on plain pure white background, centered composition, bold crisp outlines, one travel hiking backpack with front zipper pocket and shoulder straps"
     ],
-    "explanation": "Chiếc ô không còn trên ghế (chair) và không ở cạnh ghế sofa mà đang đặt trong giá để ô ở hành lang cạnh cửa chính.",
+    "explanation": "Người nói cân nhắc vali kéo (suitcase) và túi xách nhỏ (handbag) nhưng cuối cùng chọn ba lô (backpack) vì dễ mang lên tàu.",
     "correct_index": 2,
     "difficulty": "easy"
   }`);
