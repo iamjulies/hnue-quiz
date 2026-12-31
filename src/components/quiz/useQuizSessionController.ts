@@ -1008,9 +1008,9 @@ export function useQuizSessionController() {
       if (isMcqQuestion(activeQuestion)) {
         const keyLower = e.key.toLowerCase();
         let dispIdx = -1;
-        if (keyLower >= '1' && keyLower <= '4') {
+        if (keyLower >= '1' && keyLower <= '8') {
           dispIdx = Number(keyLower) - 1;
-        } else if (keyLower === 'a' || keyLower === 'b' || keyLower === 'c' || keyLower === 'd') {
+        } else if (keyLower >= 'a' && keyLower <= 'h') {
           dispIdx = keyLower.charCodeAt(0) - 97;
         }
 

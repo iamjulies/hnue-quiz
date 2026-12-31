@@ -1691,11 +1691,17 @@ export const CoursesPage: React.FC = () => {
                 'ENG-TOEIC': 'TOEIC',
                 'ENG-VSTEP': 'VSTEP B1–C1',
                 'ENG-IELTS': 'IELTS',
+                'ENG-GRAM': 'Grammar & Vocab',
                 'ENG-GRAMMAR': 'Grammar & Vocab',
               };
-              const certOrder = ['ENG-PET', 'ENG-TOEIC', 'ENG-VSTEP', 'ENG-IELTS', 'ENG-GRAMMAR'];
+              const certOrder = ['ENG-PET', 'ENG-TOEIC', 'ENG-VSTEP', 'ENG-IELTS', 'ENG-GRAM'];
               const certCourses = certOrder
-                .map((code) => courses.find((c) => String(c.code || '').trim().toUpperCase() === code))
+                .map((code) =>
+                  courses.find((c) => {
+                    const upper = String(c.code || '').trim().toUpperCase();
+                    return upper === code || (code === 'ENG-GRAM' && upper === 'ENG-GRAMMAR');
+                  }),
+                )
                 .filter((c): c is Course => Boolean(c));
               if (certCourses.length === 0) return null;
               return (

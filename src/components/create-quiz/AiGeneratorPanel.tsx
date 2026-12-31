@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  DEFAULT_ENGLISH_PARTS,
   DEFAULT_THPT_ENGLISH_PARTS,
   DIFFICULTY_OPTIONS,
   findMatchingCourseExamPreset,
@@ -77,6 +78,7 @@ interface AiGeneratorPanelProps {
   onToggleEnglishSkill?: (skill: EnglishSkillId) => void;
   onChangeEnglishPartCount: (key: EnglishPartKey, rawValue: number) => void;
   onApplyThptEnglishPreset?: () => void;
+  onApplyPetReadingPreset?: () => void;
   quizFormat: QuizFormat;
   setQuizFormat: (fmt: QuizFormat) => void;
   questionCount: number;
@@ -159,6 +161,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
   onToggleEnglishSkill,
   onChangeEnglishPartCount,
   onApplyThptEnglishPreset,
+  onApplyPetReadingPreset,
   quizFormat,
   setQuizFormat,
   questionCount: _questionCount,
@@ -1421,6 +1424,39 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                     <span className="text-[10px] opacity-80">Chỉnh số câu trực tiếp bên dưới</span>
                   </div>
                 )}
+
+                {!useThptEnglishUi && activeCertId === 'pet' && onApplyPetReadingPreset && (() => {
+                  const isPet32Active =
+                    timeLimit === 45 &&
+                    Number(englishParts.pet_part1 || 0) === DEFAULT_ENGLISH_PARTS.pet_part1 &&
+                    Number(englishParts.pet_part2 || 0) === DEFAULT_ENGLISH_PARTS.pet_part2 &&
+                    Number(englishParts.pet_part3 || 0) === DEFAULT_ENGLISH_PARTS.pet_part3 &&
+                    Number(englishParts.pet_part4 || 0) === DEFAULT_ENGLISH_PARTS.pet_part4 &&
+                    Number(englishParts.pet_part5 || 0) === DEFAULT_ENGLISH_PARTS.pet_part5 &&
+                    Number(englishParts.pet_part6 || 0) === DEFAULT_ENGLISH_PARTS.pet_part6 &&
+                    !englishParts.pet_listening_part1 &&
+                    !englishParts.pet_listening_part2 &&
+                    !englishParts.pet_listening_part3 &&
+                    !englishParts.pet_listening_part4;
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200/80 bg-white/75 px-3 py-2 dark:border-teal-800/60 dark:bg-slate-900/65">
+                      <span className="text-[11px] font-bold text-teal-900 dark:text-teal-200">
+                        🎯 Mẫu đề chuẩn Cambridge B1 PET Reading:
+                      </span>
+                      <button
+                        type="button"
+                        onClick={onApplyPetReadingPreset}
+                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                          isPet32Active
+                            ? 'border-teal-600 bg-teal-600 text-white shadow-xs'
+                            : 'border-teal-300 bg-teal-50 text-teal-900 hover:bg-teal-100 dark:border-teal-700 dark:bg-slate-950 dark:text-teal-200'
+                        }`}
+                      >
+                        Chuẩn PET Reading (6 Part • 32 câu • 45p)
+                      </button>
+                    </div>
+                  );
+                })()}
 
                 {useThptEnglishUi && onApplyThptEnglishPreset && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 dark:border-amber-800/60 dark:bg-amber-950/35">

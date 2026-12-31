@@ -23,6 +23,10 @@ import type { Question, Quiz } from '../../types/database';
 import { MathChemRenderer } from '../MathChemRenderer';
 import { OmrAnswerSheet } from '../OmrAnswerSheet';
 import { OptionVisualContent } from './OptionVisualContent';
+import {
+  detectPetPart1CardVariant,
+  PetPart1CardFrame,
+} from './PetPassageShell';
 import { formatPassageScope, getPassageRangeAtIndex, isShortOrMediumPassage } from './quizUtils';
 
 function shouldCenterPrintOption(opt: string): boolean {
@@ -222,6 +226,12 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
             const isSingleQuestionPassage = Boolean(
               showPassageHeader && passageRange && passageRange.startNum === passageRange.endNum,
             );
+            const singlePetPart1Variant = isSingleQuestionPassage
+              ? detectPetPart1CardVariant(trimmedPassage, {
+                  isEnglish: isCambridgeExam,
+                  isSingleQuestion: true,
+                })
+              : null;
             const isLongPassage = showPassageHeader && !isShortOrMediumPassage(trimmedPassage);
             const hasPartHeader =
               showPart1Header ||
@@ -300,7 +310,7 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
                     ):
                   </div>
                   <div className="cambridge-reading">
-                    <MathChemRenderer content={printablePassage} />
+                    <MathChemRenderer content={printablePassage} cambridgeGaps={isCambridgeExam} />
                   </div>
                 </div>
               ) : null;
@@ -324,11 +334,27 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
                     <strong className="cambridge-label">Câu {idx + 1}:</strong>
                   </div>
                 )}
-                <div className="mb-1.5 border border-black/50 px-2.5 py-2 print:break-inside-avoid print:break-after-avoid">
-                  <div className="cambridge-reading">
-                    <MathChemRenderer content={printablePassage} />
+                {singlePetPart1Variant ? (
+                  <div className="mb-1.5 print:break-inside-avoid print:break-after-avoid">
+                    <PetPart1CardFrame variant={singlePetPart1Variant} printMode>
+                      <div className="cambridge-reading">
+                        <MathChemRenderer
+                          content={printablePassage}
+                          cambridgeGaps={isCambridgeExam}
+                        />
+                      </div>
+                    </PetPart1CardFrame>
                   </div>
-                </div>
+                ) : (
+                  <div className="mb-1.5 border border-black/50 px-2.5 py-2 print:break-inside-avoid print:break-after-avoid">
+                    <div className="cambridge-reading">
+                      <MathChemRenderer
+                        content={printablePassage}
+                        cambridgeGaps={isCambridgeExam}
+                      />
+                    </div>
+                  </div>
+                )}
                 {cleanContent.trim() && (
                   <div className="print:break-inside-avoid print:break-after-avoid">
                     <MathChemRenderer
@@ -478,14 +504,27 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
                   const compactThreeCol =
                     q.options.length === 3 &&
                     q.options.every((opt) => opt.trim().length <= 28);
+                  const isEightShortLetters =
+                    !optionsHaveVisual &&
+                    q.options.length >= 7 &&
+                    q.options.every((opt) => opt.trim().length <= 6);
+                  const isEightCompactCol =
+                    !optionsHaveVisual &&
+                    !isEightShortLetters &&
+                    q.options.length >= 7 &&
+                    q.options.every((opt) => opt.trim().length <= 24);
                   return (
                   <div
                     className={
                       optionsHaveVisual
                         ? `grid ${useThreeColVisualGrid ? 'grid-cols-3' : 'grid-cols-2'} gap-3 pl-2 print:break-inside-avoid`
-                        : compactThreeCol
-                          ? 'grid grid-cols-3 gap-x-4 gap-y-1 pl-4'
-                          : 'grid grid-cols-2 gap-x-6 gap-y-1 pl-4'
+                        : isEightShortLetters
+                          ? 'grid grid-cols-8 gap-x-2 gap-y-1 pl-4'
+                          : isEightCompactCol
+                            ? 'grid grid-cols-4 gap-x-4 gap-y-1 pl-4'
+                            : compactThreeCol
+                              ? 'grid grid-cols-3 gap-x-4 gap-y-1 pl-4'
+                              : 'grid grid-cols-2 gap-x-6 gap-y-1 pl-4'
                     }
                   >
                     {q.options.map((opt, optIdx) => {
@@ -508,6 +547,21 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
                           </div>
                         );
                       }
+                      const letter = String.fromCharCode(65 + optIdx);
+                      if (isEightShortLetters && opt.trim().toUpperCase() === letter) {
+                        return (
+                          <div
+                            key={optIdx}
+                            className="cambridge-option flex items-center gap-1 font-semibold"
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="inline-block h-3 w-3 shrink-0 rounded-full border border-black"
+                            />
+                            <strong>{letter}</strong>
+                          </div>
+                        );
+                      }
                       return (
                         <div
                           key={optIdx}
@@ -515,7 +569,7 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
                             shouldCenterPrintOption(opt) ? 'items-center' : 'items-start'
                           }`}
                         >
-                          <strong className="shrink-0">{String.fromCharCode(65 + optIdx)}.</strong>
+                          <strong className="shrink-0">{letter}.</strong>
                           <div className="min-w-0 flex-1">
                             <MathChemRenderer content={opt} inline />
                           </div>

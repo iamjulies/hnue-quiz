@@ -185,6 +185,7 @@ export const CERT_ICON_BY_CODE: Record<string, string> = {
   'ENG-PET': 'icons/certs/pet.svg',
   'ENG-TOEIC': 'icons/certs/toeic.svg',
   'ENG-VSTEP': 'icons/certs/vstep.svg',
+  'ENG-GRAM': 'icons/certs/grammar.svg',
   'ENG-GRAMMAR': 'icons/certs/grammar.svg',
 };
 

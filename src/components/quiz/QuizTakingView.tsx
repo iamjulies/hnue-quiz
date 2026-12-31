@@ -33,6 +33,10 @@ import {
   type TextHighlight,
 } from '../HighlightableContent';
 import { ListeningPlaybackProvider } from './ListeningAudioPlayer';
+import {
+  detectPetPart1CardVariant,
+  PetPart1CardFrame,
+} from './PetPassageShell';
 import { QuizQuestionCard } from './QuizQuestionCard';
 import { QuizReferenceNoteBanner } from './QuizReferenceNoteBanner';
 import { QuizSidebarNav } from './QuizSidebarNav';
@@ -259,6 +263,12 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
   const activePassageHasAudio = hasAudioBlockInPassage(activePassage);
   const activePassageRange = activePassage
     ? getPassageRangeAtIndex(sessionQuestions, currentIndex, activePassage)
+    : null;
+  const activePetPart1Variant = activePassageRange
+    ? detectPetPart1CardVariant(activePassage, {
+        isEnglish: isCambridgeExam,
+        isSingleQuestion: activePassageRange.startNum === activePassageRange.endNum,
+      })
     : null;
 
   const questionCard = (
@@ -502,7 +512,11 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
                   ) : (
                     <BookOpen className="h-4 w-4" />
                   )}
-                  {activePassageHasAudio ? 'Bài nghe Listening' : 'Đoạn văn đọc hiểu'}
+                  {activePassageHasAudio
+                    ? 'Bài nghe Listening'
+                    : activePetPart1Variant
+                      ? 'Văn bản ngắn (PET Part 1)'
+                      : 'Đoạn văn đọc hiểu'}
                 </span>
                 {activePassageRange && (
                   <span className="cambridge-label rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
@@ -515,17 +529,29 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
                 )}
               </div>
               <div className="cambridge-reading max-h-[46vh] overflow-y-auto pr-1 text-sm leading-relaxed text-slate-800 dark:text-slate-200">
-                <HighlightableContent
-                  targetKey={`passage:${activePassage}`}
-                  content={activePassage}
-                  highlights={highlightsByKey[`passage:${activePassage}`] ?? []}
-                  activeColor={highlightColor}
-                  onAddHighlight={(hl) => onAddHighlight(`passage:${activePassage}`, hl)}
-                  onRequestRemove={(hlId) =>
-                    onRequestRemoveHighlight(`passage:${activePassage}`, hlId)
-                  }
-                  clearSelectionAfterHighlight={true}
-                />
+                {(() => {
+                  const highlightableNode = (
+                    <HighlightableContent
+                      targetKey={`passage:${activePassage}`}
+                      content={activePassage}
+                      highlights={highlightsByKey[`passage:${activePassage}`] ?? []}
+                      activeColor={highlightColor}
+                      onAddHighlight={(hl) => onAddHighlight(`passage:${activePassage}`, hl)}
+                      onRequestRemove={(hlId) =>
+                        onRequestRemoveHighlight(`passage:${activePassage}`, hlId)
+                      }
+                      clearSelectionAfterHighlight={true}
+                      cambridgeGaps={isCambridgeExam}
+                    />
+                  );
+                  return activePetPart1Variant ? (
+                    <PetPart1CardFrame variant={activePetPart1Variant}>
+                      {highlightableNode}
+                    </PetPart1CardFrame>
+                  ) : (
+                    highlightableNode
+                  );
+                })()}
               </div>
             </div>
           )}

@@ -27,7 +27,7 @@ const CERT_SIZE_CLASS: Record<NonNullable<CourseIconProps['size']>, string> = {
 /**
  * Renders the canonical square course/certificate icon.
  * Maps English certificate codes (`ENG-IELTS`, `ENG-PET`, `ENG-TOEIC`, `ENG-VSTEP`,
- * `ENG-GRAMMAR`) to `/icons/certs/*` and falls back to `CourseArtwork` for all other courses.
+ * `ENG-GRAM`) to `/icons/certs/*` and falls back to `CourseArtwork` for all other courses.
  */
 export const CourseIcon: React.FC<CourseIconProps> = ({
   course,

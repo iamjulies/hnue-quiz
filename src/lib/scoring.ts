@@ -299,11 +299,13 @@ export function hasVisualInQuestionOptions(question?: {
 }
 
 const FIXED_LETTER_OPTION_RE =
-  /^(?:(?:picture|image|photo|drawing|figure|diagram|option|panel|tranh|hình|ảnh|khung)\s+)?[A-D](?:[.)])?$/i;
+  /^(?:(?:picture|image|photo|drawing|figure|diagram|option|panel|text|sentence|place|tranh|hình|ảnh|khung|đoạn)\s+)?[A-H](?:[.)])?$/i;
 
 /**
- * Locks option shuffling when a question uses a single shared A/B/C(/D) illustration
- * in `content` or `passage` paired with letter-based option labels (so Option A stays Picture A).
+ * Locks option shuffling when a question uses:
+ * - A single shared A/B/C(/D) illustration in `content` or `passage` paired with letter-based option labels.
+ * - Fixed letter options A–H (e.g. PET Part 2 Matching).
+ * - 7–8 aligned options (e.g. PET Part 2 / Part 4 Gapped Text) so A–H labels stay consistent across the passage.
  * Returns false when each option contains its own individual `<svg>` or `option_images`.
  */
 export function shouldLockOptionShuffle(question: {
@@ -316,6 +318,9 @@ export function shouldLockOptionShuffle(question: {
   if (opts.length === 0) return false;
   if (hasOptionImages(question.option_images)) return false;
   if (hasSvgInQuestionOptions(opts)) return false;
+  if (opts.length >= 7) {
+    return true;
+  }
   if (opts.every((opt) => FIXED_LETTER_OPTION_RE.test(opt.trim()))) {
     return true;
   }
@@ -942,32 +947,67 @@ export function shuffleArray<T>(arr: T[]): T[] {
   return copy;
 }
 
-/** Keeps consecutive questions sharing the exact same non-empty passage grouped together when shuffling. */
-export function shuffleRespectingPassages<T extends Pick<Question, 'passage'>>(
-  pool: T[],
-): T[] {
+/**
+ * Keeps questions sharing the exact same non-empty passage grouped together in their original
+ * relative order when shuffling blocks.
+ */
+export function shuffleRespectingPassages<
+  T extends Pick<Question, 'passage' | 'content'>,
+>(pool: T[]): T[] {
   const blocks: T[][] = [];
+  const blockMap = new Map<string, T[]>();
+
   for (const q of pool) {
     const p = q.passage?.trim() || '';
-    const lastBlock = blocks[blocks.length - 1];
-    if (p && lastBlock && (lastBlock[0].passage?.trim() || '') === p) {
-      lastBlock.push(q);
+    if (p) {
+      let block = blockMap.get(p);
+      if (!block) {
+        block = [];
+        blockMap.set(p, block);
+        blocks.push(block);
+      }
+      block.push(q);
     } else {
       blocks.push([q]);
     }
   }
+
+  for (const block of blocks) {
+    if (block.length > 1) {
+      const gapNums = block.map((q) => extractClozeGapIndex(q.content || ''));
+      if (gapNums.every((n): n is number => n !== null)) {
+        const withIdx = block.map((q, idx) => ({ q, gap: gapNums[idx], idx }));
+        withIdx.sort((a, b) => a.gap - b.gap || a.idx - b.idx);
+        block.splice(0, block.length, ...withIdx.map((x) => x.q));
+      }
+    }
+  }
+
   return shuffleArray(blocks).flat();
 }
 
-type EnglishQuestionGroup = 'vocab_grammar' | 'pet_part1' | 'pet_part3' | 'pet_part5';
+type EnglishQuestionGroup =
+  | 'vocab_grammar'
+  | 'pet_part1'
+  | 'pet_part2'
+  | 'pet_part3'
+  | 'pet_part4'
+  | 'pet_part5';
+
+function hasNumberedGapsInPassage(passage: string): boolean {
+  if (!passage) return false;
+  if (/(?:\(\s*\d+\s*\)|\[\s*\d+\s*\])\s*(?:_{2,}|\.{2,}|…)|(?:_{2,}|\.{2,}|…)\s*(?:\(\s*\d+\s*\)|\[\s*\d+\s*\])/.test(passage)) {
+    return true;
+  }
+  const parens1 = /\(\s*1\s*\)/.test(passage) && /\(\s*2\s*\)/.test(passage);
+  const brackets1 = /\[\s*1\s*\]/.test(passage) && /\[\s*2\s*\]/.test(passage);
+  return parens1 || brackets1;
+}
 
 function isClozePassageQuestion(q: Pick<Question, 'passage' | 'content'>): boolean {
   const p = q.passage?.trim() || '';
   if (!p) return false;
-  if (/(\(\s*\d+\s*\)\s*(?:_{2,}|\.{2,}|…)|_{2,}\s*\(\s*\d+\s*\))/.test(p)) {
-    return true;
-  }
-  if (/\(\s*1\s*\)/.test(p) && /\(\s*2\s*\)/.test(p)) {
+  if (hasNumberedGapsInPassage(p)) {
     return true;
   }
   return /\b(?:best\s+fits|fits\s+gap|gap\s*\(?\s*\d+\s*\)?)\b/i.test(q.content || '');
@@ -984,12 +1024,18 @@ function extractClozeGapIndex(content: string): number | null {
 }
 
 function classifyEnglishQuestionGroup(
-  q: Pick<Question, 'passage' | 'content'>,
+  q: Pick<Question, 'passage' | 'content'> & { options?: ReadonlyArray<string> | null },
   passageRefCount: number,
 ): EnglishQuestionGroup {
   const p = q.passage?.trim() || '';
   if (!p) return 'vocab_grammar';
-  if (isClozePassageQuestion(q)) return 'pet_part5';
+  const optCount = Array.isArray(q.options) ? q.options.length : 0;
+  const isClozeOrGapped = isClozePassageQuestion(q);
+
+  if (optCount >= 7) {
+    return isClozeOrGapped ? 'pet_part4' : 'pet_part2';
+  }
+  if (isClozeOrGapped) return 'pet_part5';
   if (passageRefCount > 1) return 'pet_part3';
   const wordCount = p.split(/\s+/).filter(Boolean).length;
   const isBlockquoteNotice = /^\s*>/.test(p);
@@ -997,10 +1043,14 @@ function classifyEnglishQuestionGroup(
   return 'pet_part1';
 }
 
-function orderEnglishSubPool<T extends Pick<Question, 'passage' | 'content'>>(
+function orderEnglishSubPool<
+  T extends Pick<Question, 'passage' | 'content'> & { options?: ReadonlyArray<string> | null },
+>(
   subPool: T[],
   shuffle: boolean,
-  referencePool: ReadonlyArray<Pick<Question, 'passage' | 'content'>>,
+  referencePool: ReadonlyArray<
+    Pick<Question, 'passage' | 'content'> & { options?: ReadonlyArray<string> | null }
+  >,
 ): T[] {
   if (subPool.length === 0) return [];
 
@@ -1015,10 +1065,24 @@ function orderEnglishSubPool<T extends Pick<Question, 'passage' | 'content'>>(
   const vocabItems: T[] = [];
   const part1Blocks: T[][] = [];
   const part1Map = new Map<string, T[]>();
+  const part2Blocks: T[][] = [];
+  const part2Map = new Map<string, T[]>();
   const part3Blocks: T[][] = [];
   const part3Map = new Map<string, T[]>();
+  const part4Blocks: T[][] = [];
+  const part4Map = new Map<string, T[]>();
   const part5Blocks: T[][] = [];
   const part5Map = new Map<string, T[]>();
+
+  const pushToBlock = (blocks: T[][], map: Map<string, T[]>, key: string, item: T) => {
+    let block = map.get(key);
+    if (!block) {
+      block = [];
+      map.set(key, block);
+      blocks.push(block);
+    }
+    block.push(item);
+  };
 
   for (const q of subPool) {
     const p = q.passage?.trim() || '';
@@ -1028,59 +1092,62 @@ function orderEnglishSubPool<T extends Pick<Question, 'passage' | 'content'>>(
     if (group === 'vocab_grammar') {
       vocabItems.push(q);
     } else if (group === 'pet_part1') {
-      let block = part1Map.get(p);
-      if (!block) {
-        block = [];
-        part1Map.set(p, block);
-        part1Blocks.push(block);
-      }
-      block.push(q);
+      pushToBlock(part1Blocks, part1Map, p, q);
+    } else if (group === 'pet_part2') {
+      pushToBlock(part2Blocks, part2Map, p, q);
     } else if (group === 'pet_part3') {
-      let block = part3Map.get(p);
-      if (!block) {
-        block = [];
-        part3Map.set(p, block);
-        part3Blocks.push(block);
-      }
-      block.push(q);
+      pushToBlock(part3Blocks, part3Map, p, q);
+    } else if (group === 'pet_part4') {
+      pushToBlock(part4Blocks, part4Map, p, q);
     } else {
-      let block = part5Map.get(p);
-      if (!block) {
-        block = [];
-        part5Map.set(p, block);
-        part5Blocks.push(block);
-      }
-      block.push(q);
+      pushToBlock(part5Blocks, part5Map, p, q);
     }
   }
 
-  for (const block of part5Blocks) {
-    if (block.length > 1) {
-      const gapNums = block.map((q) => extractClozeGapIndex(q.content));
-      if (gapNums.every((n): n is number => n !== null)) {
-        const withIdx = block.map((q, idx) => ({ q, gap: gapNums[idx], idx }));
-        withIdx.sort((a, b) => a.gap - b.gap || a.idx - b.idx);
-        block.splice(0, block.length, ...withIdx.map((x) => x.q));
+  const sortGapBlocks = (blocks: T[][]) => {
+    for (const block of blocks) {
+      if (block.length > 1) {
+        const gapNums = block.map((q) => extractClozeGapIndex(q.content));
+        if (gapNums.every((n): n is number => n !== null)) {
+          const withIdx = block.map((q, idx) => ({ q, gap: gapNums[idx], idx }));
+          withIdx.sort((a, b) => a.gap - b.gap || a.idx - b.idx);
+          block.splice(0, block.length, ...withIdx.map((x) => x.q));
+        }
       }
     }
-  }
+  };
+
+  sortGapBlocks(part4Blocks);
+  sortGapBlocks(part5Blocks);
 
   const orderedVocab = shuffle ? shuffleArray(vocabItems) : vocabItems;
   const orderedPart1 = (shuffle ? shuffleArray(part1Blocks) : part1Blocks).flat();
+  const orderedPart2 = (shuffle ? shuffleArray(part2Blocks) : part2Blocks).flat();
   const orderedPart3 = (shuffle ? shuffleArray(part3Blocks) : part3Blocks).flat();
+  const orderedPart4 = (shuffle ? shuffleArray(part4Blocks) : part4Blocks).flat();
   const orderedPart5 = (shuffle ? shuffleArray(part5Blocks) : part5Blocks).flat();
 
-  return [...orderedVocab, ...orderedPart1, ...orderedPart3, ...orderedPart5];
+  return [
+    ...orderedVocab,
+    ...orderedPart1,
+    ...orderedPart2,
+    ...orderedPart3,
+    ...orderedPart4,
+    ...orderedPart5,
+  ];
 }
 
 /**
  * Orders questions into Part I (MCQ) -> Part II (True/False) -> Part III (Short Answer), shuffling only within each part.
  * For English (Cambridge PET) quizzes, orders Part I into:
- * 1) Vocab & Grammar -> 2) PET Part 1 -> 3) PET Part 3 -> 4) PET Part 5,
- * shuffling strictly within each group while keeping shared-passage blocks (and Cloze gap sequence) intact.
+ * 1) Vocab & Grammar -> 2) PET Part 1 -> 3) PET Part 2 -> 4) PET Part 3 -> 5) PET Part 4 -> 6) PET Part 5,
+ * and Part III holds PET Part 6 (Open Cloze) / Listening Part 3,
+ * shuffling strictly within each group while keeping shared-passage blocks (and question sequence inside readings/gaps) intact.
  */
 export function orderQuestionsByPartAndShuffle<
-  T extends Pick<Question, 'question_type' | 'passage' | 'content'>,
+  T extends Pick<Question, 'question_type' | 'passage' | 'content'> & {
+    options?: ReadonlyArray<string> | null;
+  },
 >(
   pool: T[],
   shuffle: boolean,

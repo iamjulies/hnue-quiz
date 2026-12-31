@@ -246,12 +246,88 @@ interface MathChemRendererProps {
   content: string;
   className?: string;
   inline?: boolean;
+  cambridgeGaps?: boolean;
+}
+
+const GAP_TOKEN_RE =
+  /(?:_{2,}|…|\.{3,})\s*(?:\((\d{1,2})\)|\[(\d{1,2})\])|(?:\((\d{1,2})\)|\[(\d{1,2})\])\s*(?:_{2,}|…|\.{3,})|\[(\d{1,2})\]|\((\d{1,2})\)/g;
+
+function hasSequentialNumberedGaps(raw: string): boolean {
+  if (!raw) return false;
+  if (/(?:\(\s*\d+\s*\)|\[\s*\d+\s*\])\s*(?:_{2,}|\.{2,}|…)|(?:_{2,}|\.{2,}|…)\s*(?:\(\s*\d+\s*\)|\[\s*\d+\s*\])/.test(raw)) {
+    return true;
+  }
+  return (/\(\s*1\s*\)/.test(raw) && /\(\s*2\s*\)/.test(raw)) || (/\[\s*1\s*\]/.test(raw) && /\[\s*2\s*\]/.test(raw));
+}
+
+function renderCambridgeGapString(text: string, allowBareParen: boolean): React.ReactNode {
+  if (!text) return text;
+  GAP_TOKEN_RE.lastIndex = 0;
+  let lastIndex = 0;
+  const parts: React.ReactNode[] = [];
+  let match: RegExpExecArray | null;
+  let keyCounter = 0;
+
+  while ((match = GAP_TOKEN_RE.exec(text)) !== null) {
+    const full = match[0];
+    const isBareParen = match[6] !== undefined;
+    if (isBareParen && !allowBareParen) {
+      continue;
+    }
+    const numStr = match[1] || match[2] || match[3] || match[4] || match[5] || match[6] || '';
+    const numVal = Number(numStr);
+    if (!Number.isInteger(numVal) || numVal < 1 || numVal > 40) {
+      continue;
+    }
+    // Require word boundary or whitespace/punctuation around bare numbers
+    const prevChar = match.index > 0 ? text[match.index - 1] : '';
+    if (prevChar && /[a-zA-Z0-9\\]/.test(prevChar)) {
+      continue;
+    }
+
+    if (match.index > lastIndex) {
+      parts.push(text.slice(lastIndex, match.index));
+    }
+    const hasBlank = /_{2,}|…|\.{3,}/.test(full) || match[5] !== undefined;
+    parts.push(
+      <span
+        key={`gap-${keyCounter++}-${numStr}`}
+        className="cambridge-gap-pill mx-0.5 inline-flex items-center gap-1 rounded-full border border-sky-300 bg-sky-100/90 px-2 py-0.5 align-baseline font-mono text-[11px] leading-none font-extrabold text-sky-800 shadow-2xs dark:border-sky-600/80 dark:bg-sky-900/60 dark:text-sky-200 print:border-black print:bg-slate-100 print:text-black"
+      >
+        <span>{numStr}</span>
+        {hasBlank && (
+          <span
+            aria-hidden="true"
+            className="inline-block w-8 border-b-2 border-dotted border-sky-500/80 dark:border-sky-400/70 print:border-black"
+          />
+        )}
+      </span>,
+    );
+    lastIndex = match.index + full.length;
+  }
+
+  if (parts.length === 0) return text;
+  if (lastIndex < text.length) parts.push(text.slice(lastIndex));
+  return parts;
+}
+
+function renderCambridgeGapChildren(
+  children: React.ReactNode,
+  allowBareParen: boolean,
+): React.ReactNode {
+  return React.Children.map(children, (child) =>
+    typeof child === 'string' ? renderCambridgeGapString(child, allowBareParen) : child,
+  );
 }
 
 export const MathChemRenderer: React.FC<MathChemRendererProps> = React.memo(
-  ({ content, className = '', inline = false }) => {
+  ({ content, className = '', inline = false, cambridgeGaps = false }) => {
     const prepared = React.useMemo(() => normalizeMathAndChem(content, inline), [content, inline]);
     const proseRef = React.useRef<HTMLDivElement | null>(null);
+    const allowBareParenGaps = React.useMemo(
+      () => cambridgeGaps && hasSequentialNumberedGaps(content),
+      [cambridgeGaps, content],
+    );
 
     React.useLayoutEffect(() => {
       const root = proseRef.current;
@@ -288,7 +364,42 @@ export const MathChemRenderer: React.FC<MathChemRendererProps> = React.memo(
               ],
             ]}
             components={{
-              ...(inline ? { p: ({ children }) => <span>{children}</span> } : {}),
+              ...(inline
+                ? {
+                    p: ({ children }) => (
+                      <span>
+                        {cambridgeGaps
+                          ? renderCambridgeGapChildren(children, allowBareParenGaps)
+                          : children}
+                      </span>
+                    ),
+                  }
+                : cambridgeGaps
+                  ? {
+                      p: ({ children }) => (
+                        <p>{renderCambridgeGapChildren(children, allowBareParenGaps)}</p>
+                      ),
+                      li: ({ children }) => (
+                        <li>{renderCambridgeGapChildren(children, allowBareParenGaps)}</li>
+                      ),
+                      blockquote: ({ children }) => (
+                        <blockquote>
+                          {renderCambridgeGapChildren(children, allowBareParenGaps)}
+                        </blockquote>
+                      ),
+                      strong: ({ children }) => (
+                        <strong>
+                          {renderCambridgeGapChildren(children, allowBareParenGaps)}
+                        </strong>
+                      ),
+                      em: ({ children }) => (
+                        <em>{renderCambridgeGapChildren(children, allowBareParenGaps)}</em>
+                      ),
+                      td: ({ children }) => (
+                        <td>{renderCambridgeGapChildren(children, allowBareParenGaps)}</td>
+                      ),
+                    }
+                  : {}),
               pre: ({ children }) => {
                 const child = React.Children.toArray(children)[0];
                 if (

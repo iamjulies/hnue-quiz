@@ -242,6 +242,7 @@ const EXPLICIT_COURSE_COLORS: Record<string, CourseColorKey> = {
   'ENG-TOEIC': 'sky',
   'ENG-VSTEP': 'emerald',
   'ENG-IELTS': 'cyan',
+  'ENG-GRAM': 'indigo',
   'ENG-GRAMMAR': 'indigo',
 };
 

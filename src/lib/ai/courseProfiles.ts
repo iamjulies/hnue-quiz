@@ -8,8 +8,11 @@ export interface AttachedBinaryFile {
 
 export type EnglishPartKey =
   | 'pet_part1'
+  | 'pet_part2'
   | 'pet_part3'
+  | 'pet_part4'
   | 'pet_part5'
+  | 'pet_part6'
   | 'vocab_grammar'
   | 'toeic_part5'
   | 'toeic_part6'
@@ -60,8 +63,11 @@ export const ENGLISH_CERT_FILTER_OPTIONS: Array<{
 
 export const DEFAULT_ENGLISH_PARTS: EnglishPartsSelection = {
   pet_part1: 5,
+  pet_part2: 5,
   pet_part3: 5,
+  pet_part4: 5,
   pet_part5: 6,
+  pet_part6: 6,
 };
 
 export const DEFAULT_TOEIC_ENGLISH_PARTS: EnglishPartsSelection = {
@@ -131,20 +137,31 @@ export interface EnglishPartConfigItem {
 export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
   {
     key: 'pet_part1',
-    shortTitle: 'PET Part 1',
-    label: 'PET Part 1 (Short Texts / Notices / Emails)',
-    hint: 'Văn bản ngắn 30–60 từ trong passage (biển báo, tin nhắn, email) hỏi ý nghĩa/mục đích.',
+    shortTitle: 'PET Part 1 (3 chọn)',
+    label: 'PET Part 1 (Notices / Emails / SMS / Labels)',
+    hint: '5 biển báo, nhãn sản phẩm, email ngắn, SMS, ghi chú (passage) + MCQ 3 lựa chọn A–C tập trung only, must, until, free, unless.',
     defaultCount: 5,
     maxCount: 20,
+    certGroup: 'pet_reading',
+    certificate: 'pet',
+    skill: 'reading',
+  },
+  {
+    key: 'pet_part2',
+    shortTitle: 'PET Part 2 (Matching A–H)',
+    label: 'PET Part 2 (Matching People to Texts A–H)',
+    hint: '5 câu mô tả nhu cầu (3 tiêu chí/người) dùng chung passage gồm 8 đoạn A–H cùng chủ đề; chọn 1 trong 8 đáp án A–H (thừa 3 đoạn bẫy).',
+    defaultCount: 5,
+    maxCount: 15,
     certGroup: 'pet_reading',
     certificate: 'pet',
     skill: 'reading',
   },
   {
     key: 'pet_part3',
-    shortTitle: 'PET Part 3',
+    shortTitle: 'PET Part 3 (Bài đọc dài)',
     label: 'PET Part 3 (Reading Comprehension)',
-    hint: 'Đoạn văn 220–320 từ dùng chung passage cho nhóm câu đọc hiểu sâu.',
+    hint: 'Bài báo/blog 350–400 từ dùng chung passage + 5 câu MCQ A–D (4 câu theo thứ tự từ trên xuống, câu 5 hỏi ý chính/mục đích/tiêu đề).',
     defaultCount: 5,
     maxCount: 20,
     certGroup: 'pet_reading',
@@ -152,10 +169,32 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     skill: 'reading',
   },
   {
+    key: 'pet_part4',
+    shortTitle: 'PET Part 4 (Gapped Text)',
+    label: 'PET Part 4 (Gapped Text — 8 câu A–H)',
+    hint: 'Bài đọc lược 5 câu (đánh số chỗ trống trong passage) + 5 câu MCQ 8 lựa chọn A–H (thừa 3 câu nhiễu), kiểm tra mạch liên kết.',
+    defaultCount: 5,
+    maxCount: 15,
+    certGroup: 'pet_reading',
+    certificate: 'pet',
+    skill: 'reading',
+  },
+  {
     key: 'pet_part5',
-    shortTitle: 'PET Part 5',
+    shortTitle: 'PET Part 5 (MC Cloze)',
     label: 'PET Part 5 (4-option Multiple-Choice Cloze)',
-    hint: 'Đoạn văn 130–180 từ có chỗ trống (1), (2), (3)... trong passage; 4 đáp án cùng từ loại.',
+    hint: 'Đoạn văn 6 chỗ trống trong passage + 6 câu MCQ 4 lựa chọn kiểm tra collocations, phrasal verbs, giới từ & từ đồng nghĩa.',
+    defaultCount: 6,
+    maxCount: 20,
+    certGroup: 'pet_reading',
+    certificate: 'pet',
+    skill: 'reading',
+  },
+  {
+    key: 'pet_part6',
+    shortTitle: 'PET Part 6 (Open Cloze)',
+    label: 'PET Part 6 (Open Cloze — Điền 1 từ)',
+    hint: 'Đoạn email/giới thiệu ngắn 6 chỗ trống không gợi ý + 6 câu short_answer điền đúng 1 từ ngữ pháp chuẩn.',
     defaultCount: 6,
     maxCount: 20,
     certGroup: 'pet_reading',
@@ -674,7 +713,7 @@ export function resolveEnglishCertificateId(params?: {
   if (upper === 'ENG-TOEIC' || /\btoeic\b/i.test(combined)) return 'toeic';
   if (upper === 'ENG-VSTEP' || /\bvstep\b/i.test(combined)) return 'vstep';
   if (upper === 'ENG-IELTS' || /\bielts\b/i.test(combined)) return 'ielts';
-  if (upper === 'ENG-GRAMMAR' || /\bgrammar\b|ng[uữ]\s*ph[aá]p/i.test(combined)) return 'grammar';
+  if (upper === 'ENG-GRAM' || upper === 'ENG-GRAMMAR' || /\bgrammar\b|ng[uữ]\s*ph[aá]p/i.test(combined)) return 'grammar';
   return 'pet';
 }
 
@@ -720,7 +759,7 @@ export function getDefaultEnglishPresetForCourse(courseCode?: string | null): {
   if (upper === 'ENG-IELTS') {
     return { parts: { ...DEFAULT_IELTS_ENGLISH_PARTS }, timeLimit: 30 };
   }
-  if (upper === 'ENG-GRAMMAR') {
+  if (upper === 'ENG-GRAM' || upper === 'ENG-GRAMMAR') {
     return { parts: { ...DEFAULT_GRAMMAR_ENGLISH_PARTS }, timeLimit: 25 };
   }
   return { parts: { ...DEFAULT_ENGLISH_PARTS }, timeLimit: 45 };

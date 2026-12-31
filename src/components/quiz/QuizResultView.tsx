@@ -43,6 +43,10 @@ import { MathChemRenderer } from '../MathChemRenderer';
 import { PrintableResultSheet, type PrintableResultItem } from './PrintableResultSheet';
 import { QuestionImageViewer } from '../QuestionImageViewer';
 import { OptionVisualContent } from './OptionVisualContent';
+import {
+  detectPetPart1CardVariant,
+  PetPart1CardFrame,
+} from './PetPassageShell';
 import { QuizRatingSection } from '../QuizRatingSection';
 import { DonateModal } from '../DonateModal';
 import {
@@ -972,7 +976,12 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
 
           return (
             <React.Fragment key={q.id}>
-              {showGroupPassage && passageRange && (
+              {showGroupPassage && passageRange && (() => {
+                const petPart1Variant = detectPetPart1CardVariant(trimmedPassage, {
+                  isEnglish: isCambridgeExam,
+                  isSingleQuestion: passageRange.startNum === passageRange.endNum,
+                });
+                return (
                 <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-5 dark:border-indigo-900/60 dark:bg-indigo-950/20">
                   <div className="cambridge-label mb-2 flex flex-wrap items-center gap-1.5 text-xs font-extrabold tracking-wide text-indigo-700 dark:text-indigo-300">
                     {hasAudioBlockInPassage(trimmedPassage) ? (
@@ -983,7 +992,9 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                     <span className="uppercase">
                       {hasAudioBlockInPassage(trimmedPassage)
                         ? 'Bài nghe Listening & Transcript'
-                        : 'Đoạn văn đọc hiểu'}
+                        : petPart1Variant
+                          ? 'Văn bản ngắn (PET Part 1)'
+                          : 'Đoạn văn đọc hiểu'}
                     </span>
                     <span className="font-semibold">
                       (
@@ -996,10 +1007,17 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                     </span>
                   </div>
                   <div className="cambridge-reading text-sm leading-relaxed text-slate-800 dark:text-slate-200">
-                    <MathChemRenderer content={trimmedPassage} />
+                    {petPart1Variant ? (
+                      <PetPart1CardFrame variant={petPart1Variant}>
+                        <MathChemRenderer content={trimmedPassage} cambridgeGaps={isCambridgeExam} />
+                      </PetPart1CardFrame>
+                    ) : (
+                      <MathChemRenderer content={trimmedPassage} cambridgeGaps={isCambridgeExam} />
+                    )}
                   </div>
                 </div>
-              )}
+                );
+              })()}
               <div
                 className={`rounded-2xl border bg-white p-5 dark:bg-slate-900 ${
                   isCorrect
@@ -1262,8 +1280,20 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                   const useThreeColGrid =
                     (optionsHaveVisual && q.optionOrder.length === 3) ||
                     (shouldLockOptionShuffle(q) && q.optionOrder.length === 3);
+                  const isCompactEightLetters =
+                    !optionsHaveVisual &&
+                    q.optionOrder.length >= 7 &&
+                    q.optionOrder.every((oi) => (q.options[oi] || '').trim().length <= 12);
                   return (
-                  <div className={`grid grid-cols-1 gap-2 ${useThreeColGrid ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                  <div
+                    className={`grid gap-2 ${
+                      useThreeColGrid
+                        ? 'grid-cols-1 sm:grid-cols-3'
+                        : isCompactEightLetters
+                          ? 'grid-cols-4 sm:grid-cols-8'
+                          : 'grid-cols-1 sm:grid-cols-2'
+                    }`}
+                  >
                     {q.optionOrder.map((origIdx, dispIdx) => {
                       const optImgUrl = getOptionImageUrl(q, origIdx);
                       const isRightOpt = origIdx === q.correct_index;

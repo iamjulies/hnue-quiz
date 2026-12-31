@@ -235,8 +235,11 @@ function aiBuildSourceVisualRules(profile, isMatrixCourse, isStatisticsCourse) {
 
 const AI_ENGLISH_PART_LIMITS = {
   pet_part1: 20,
+  pet_part2: 15,
   pet_part3: 20,
+  pet_part4: 15,
   pet_part5: 20,
+  pet_part6: 20,
   vocab_grammar: 30,
   toeic_part5: 30,
   toeic_part6: 20,
@@ -305,22 +308,37 @@ function aiGetEnglishPartsTotal(parts) {
 function aiBuildEnglishPartsSummary(parts) {
   const segments = [];
   if (parts.pet_part1) {
-    segments.push(`${parts.pet_part1} câu PET Part 1 (Short Texts/Emails)`);
+    segments.push(`${parts.pet_part1} câu PET Part 1 (Short Texts • 3 lựa chọn A–C)`);
+  }
+  if (parts.pet_part2) {
+    segments.push(`${parts.pet_part2} câu PET Part 2 (Matching People to Texts • 8 lựa chọn A–H)`);
   }
   if (parts.pet_part3) {
     segments.push(
       `${parts.pet_part3} câu PET Part 3 (Reading Comprehension${
-        parts.pet_part3 > 6 ? ' - 2 bài đọc' : ' - 1 bài đọc'
+        parts.pet_part3 > 6 ? ' - 2 bài đọc' : ' - 1 bài báo/blog 350–400 từ'
       })`,
     );
+  }
+  if (parts.pet_part4) {
+    segments.push(`${parts.pet_part4} câu PET Part 4 (Gapped Text • 8 lựa chọn A–H)`);
   }
   if (parts.pet_part5) {
     segments.push(
       `${parts.pet_part5} câu PET Part 5 (${
         parts.pet_part5 > 8
-          ? `chia 2 đoạn Cloze, tổng ${parts.pet_part5} chỗ trống`
-          : `1 đoạn Cloze ${parts.pet_part5} chỗ trống`
+          ? `chia 2 đoạn MC Cloze, tổng ${parts.pet_part5} chỗ trống`
+          : `1 đoạn MC Cloze ${parts.pet_part5} chỗ trống`
       })`,
+    );
+  }
+  if (parts.pet_part6) {
+    segments.push(
+      `${parts.pet_part6} câu PET Part 6 (${
+        parts.pet_part6 > 8
+          ? `chia 2 đoạn Open Cloze, tổng ${parts.pet_part6} chỗ trống`
+          : `1 đoạn Open Cloze ${parts.pet_part6} chỗ trống`
+      } • điền 1 từ short_answer)`,
     );
   }
   if (parts.vocab_grammar) {
@@ -432,8 +450,11 @@ function aiGetEnglishPartsPromptLines(parts) {
 
   const unselectedLabels = [];
   if (!parts.pet_part1) unselectedLabels.push('PET Part 1');
+  if (!parts.pet_part2) unselectedLabels.push('PET Part 2');
   if (!parts.pet_part3) unselectedLabels.push('PET Part 3');
-  if (!parts.pet_part5) unselectedLabels.push('PET Part 5 Cloze');
+  if (!parts.pet_part4) unselectedLabels.push('PET Part 4 Gapped Text');
+  if (!parts.pet_part5) unselectedLabels.push('PET Part 5 MC Cloze');
+  if (!parts.pet_part6) unselectedLabels.push('PET Part 6 Open Cloze');
   if (!parts.vocab_grammar) unselectedLabels.push('Vocab & Grammar đơn lẻ');
   if (!parts.toeic_part5) unselectedLabels.push('TOEIC Part 5');
   if (!parts.toeic_part6) unselectedLabels.push('TOEIC Part 6');
@@ -452,17 +473,33 @@ function aiGetEnglishPartsPromptLines(parts) {
   let idx = 1;
   if (parts.pet_part1) {
     lines.push(
-      `  ${idx++}) PET Part 1 (${parts.pet_part1} câu): mỗi câu 1 văn bản ngắn 30–60 từ bọc blockquote \`> \` trong "passage"; "content" hỏi ý nghĩa/mục đích; 4 options paraphrase.`,
+      `  ${idx++}) PET Reading Part 1 (${parts.pet_part1} câu): mỗi câu là 1 văn bản ngắn thực tế 30–60 từ trong "passage" (đa dạng đủ 5 loại: Biển báo \`SIGN:\` / \`NOTICE:\`, Nhãn sản phẩm \`LABEL:\`, Email ngắn \`From:\`/\`Subject:\`, Tin nhắn \`SMS:\` hoặc \`CHAT:\`, Ghi chú \`NOTE:\`), tập trung từ điều kiện/giới hạn (only, must, until, free, unless); "content" hỏi ý nghĩa/mục đích chính; BẮT BUỘC đặt "question_type": "mcq" và "options" CHỈ CÓ ĐÚNG 3 LỰA CHỌN [A, B, C] ("correct_index" 0..2, CẤM phương án thứ 4), 3 lựa chọn paraphrase mượt.`,
+    );
+  }
+  if (parts.pet_part2) {
+    lines.push(
+      `  ${idx++}) PET Reading Part 2 — Matching People to Texts (${parts.pet_part2} câu, dùng chung 1 "passage" GIỐNG HỆT NHAU): trong "passage" viết 8 đoạn mô tả cùng chủ đề (khóa học/địa điểm/sách/CLB/sự kiện...) đánh nhãn rõ từ **A** đến **H** (mỗi đoạn ~45–60 từ). Mỗi câu trong ${parts.pet_part2} câu hỏi mô tả ngắn nhu cầu của 1 người (hoặc nhóm bạn) gồm ĐÚNG 3 tiêu chí rõ ràng; BẮT BUỘC đặt "question_type": "mcq", "options": ["A", "B", "C", "D", "E", "F", "G", "H"] (đúng 8 lựa chọn), "correct_index" từ 0..7 khớp đoạn thỏa đủ cả 3 tiêu chí; thiết kế sẵn 3 đoạn thừa làm bẫy chỉ đúng 2/3 tiêu chí (trong "explanation" chỉ rõ từng tiêu chí khớp/sai bẫy).`,
     );
   }
   if (parts.pet_part3) {
     lines.push(
-      `  ${idx++}) PET Part 3 (${parts.pet_part3} câu): bài đọc 220–320 từ (${parts.pet_part3 > 6 ? 'chia 2 bài đọc' : '1 bài đọc'}) gán GIỐNG HỆT NHAU vào "passage"; hỏi detail (paraphrased), writer's attitude/purpose, inference, main idea.`,
+      `  ${idx++}) PET Reading Part 3 — Long Text Comprehension (${parts.pet_part3} câu): ${parts.pet_part3 > 6 ? 'chia 2 bài đọc' : '1 bài báo hoặc blog kể chuyện/trải nghiệm dài 350–400 từ'} gán GIỐNG HỆT NHAU vào "passage"; 4 lựa chọn A–D ("correct_index" 0..3). BẮT BUỘC: các câu đầu (${Math.max(1, parts.pet_part3 - 1)} câu đầu) hỏi chi tiết/thái độ/suy luận theo ĐÚNG THỨ TỰ đoạn văn từ trên xuống dưới, câu cuối cùng hỏi ý chính tổng quát / mục đích tác giả / tiêu đề phù hợp nhất cho cả bài.`,
+    );
+  }
+  if (parts.pet_part4) {
+    const gapSetCount = parts.pet_part4 > 6 ? 2 : 1;
+    lines.push(
+      `  ${idx++}) PET Reading Part 4 — Gapped Text (${parts.pet_part4} câu, chia ${gapSetCount} bài đọc ~280–350 từ gán GIỐNG HỆT NHAU vào "passage"): bài đọc bị lược bỏ ${parts.pet_part4 > 6 ? 'mỗi bài 5 câu' : `${parts.pet_part4} câu`}, đánh dấu số thứ tự chỗ trống rõ ràng trong "passage" dạng \`(1) _____\`, \`(2) _____\`... (tăng dần liên tục từ trên xuống). Mỗi câu hỏi ("content": "Gap (1) — Choose the sentence (A–H) that best fits gap (1)."...) BẮT BUỘC dùng "question_type": "mcq" và "options" chứa ĐÚNG 8 CÂU HOÀN CHỈNH [câu A..câu H] (trong đó có 3 câu gây nhiễu; giữ NGUYÊN CÙNG MỘT danh sách 8 câu [A..H] theo đúng thứ tự ở tất cả các câu trong bài đọc để đối chiếu nhất quán; KHÔNG ghi chữ A./H. ở đầu câu vì hệ thống tự đánh nhãn). Kiểm tra chặt mạch liên kết: đại từ quy chiếu (it, they, this, such...), từ nối (however, although, as a result...), và mạch thì động từ.`,
     );
   }
   if (parts.pet_part5) {
     lines.push(
-      `  ${idx++}) PET Part 5 Cloze (${parts.pet_part5} câu): đoạn văn 130–180 từ có chỗ trống (1), (2)... (${parts.pet_part5 > 8 ? 'chia 2 đoạn, mỗi đoạn 5–6 chỗ trống' : `1 đoạn ${parts.pet_part5} chỗ trống`}) gán GIỐNG HỆT NHAU vào "passage"; "content" chỉ rõ chỗ trống; 4 options cùng từ loại/ngữ pháp (collocations, phrasal verbs, prepositions, linking words).`,
+      `  ${idx++}) PET Reading Part 5 — Multiple-Choice Cloze (${parts.pet_part5} câu): đoạn văn 140–180 từ có chỗ trống đánh số \`(1) _____\`, \`(2) _____\`... (${parts.pet_part5 > 8 ? 'chia 2 đoạn' : `1 đoạn ${parts.pet_part5} chỗ trống`}) gán GIỐNG HỆT NHAU vào "passage"; "content" chỉ rõ số chỗ trống ("Gap (1): Choose the best word for gap (1)."); 4 lựa chọn A–D cùng từ loại/hình thái, kiểm tra collocations, phrasal verbs, giới từ và phân biệt từ gần nghĩa.`,
+    );
+  }
+  if (parts.pet_part6) {
+    lines.push(
+      `  ${idx++}) PET Reading Part 6 — Open Cloze (${parts.pet_part6} câu): 1 email cá nhân hoặc bài giới thiệu ngắn ~110–145 từ có đúng ${parts.pet_part6} chỗ trống đánh số \`(1) _____\`, \`(2) _____\`... KHÔNG cho sẵn từ gợi ý, gán GIỐNG HỆT NHAU vào "passage". BẮT BUỘC đặt "question_type": "short_answer", "options": [], "correct_index": 0, và "short_answers": ["<đúng 1 từ>"] (chỉ điền 1 từ ngữ pháp chuẩn: giới từ, trợ động từ/khiếm khuyết, đại từ quan hệ, liên từ, lượng từ, so sánh, mạo từ...; có thể liệt kê các từ hợp ngữ pháp tương đương trong "short_answers", VD: ["which", "that"]). TRONG "content": nêu ngắn gọn chỉ số chỗ trống ("Gap (1): Write ONE word that best fits gap (1).").`,
     );
   }
   if (parts.vocab_grammar) {
@@ -675,15 +712,15 @@ function aiGetEnglishFocusLines(englishFocus = 'mixed_pet') {
   switch (englishFocus) {
     case 'pet_part1':
       return [
-        '- 100% Cambridge B1 PET Part 1 (Short Texts / Notices / Emails): mỗi câu là 1 văn bản ngắn độc lập (30–60 từ) bọc blockquote `> ` trong "passage"; "content" hỏi thông điệp/mục đích; 4 options paraphrase, tránh lặp nguyên văn từ khóa.',
+        '- 100% Cambridge B1 PET Part 1 (Short Texts / Notices / Emails / SMS / Labels): mỗi câu là 1 văn bản ngắn độc lập (30–60 từ) ghi rõ nhãn ngữ cảnh ở dòng đầu (`NOTICE:` / `SIGN:` / `EMAIL` với `From:`/`Subject:` / `SMS` hoặc `CHAT` / `NOTE:` / `LABEL:`) trong "passage", tập trung từ điều kiện/giới hạn (only, must, until, free, unless); "content" hỏi thông điệp/mục đích; CHỈ ĐÚNG 3 phương án A, B, C ("correct_index": 0..2).',
       ];
     case 'pet_part3':
       return [
-        '- 100% Cambridge B1 PET Part 3 (Reading Comprehension): bài đọc 220–320 từ (>6 câu chia 2 bài, mỗi bài 4–5 câu), gán nguyên văn GIỐNG HỆT NHAU vào "passage" từng câu trong nhóm; hỏi detail (paraphrased), writer\'s attitude/purpose, inference, main idea.',
+        '- 100% Cambridge B1 PET Part 3 (Reading Comprehension): bài báo/blog dài 350–400 từ gán nguyên văn GIỐNG HỆT NHAU vào "passage" cho mỗi nhóm 5 câu; 4 câu đầu theo ĐÚNG THỨ TỰ thông tin từ trên xuống dưới trong bài, câu cuối hỏi ý chính / mục đích / tiêu đề phù hợp nhất; 4 options A–D paraphrase.',
       ];
     case 'pet_part5':
       return [
-        '- 100% Cambridge B1 PET Part 5 (Multiple-Choice Cloze): đoạn văn 130–180 từ đánh số chỗ trống (1), (2), (3)... (>8 câu chia 2 đoạn) gán GIỐNG HỆT NHAU vào "passage"; "content" chỉ rõ chỗ trống (VD: "Question (1): Choose the word that best fits gap (1)."); 4 options cùng từ loại, hợp ngữ pháp, kiểm tra collocations, phrasal verbs, prepositions, linking words.',
+        '- 100% Cambridge B1 PET Part 5 (Multiple-Choice Cloze): đoạn văn 140–180 từ đánh số chỗ trống (1) _____, (2) _____... (>8 câu chia 2 đoạn) gán GIỐNG HỆT NHAU vào "passage"; "content" chỉ rõ chỗ trống (VD: "Gap (1): Choose the word that best fits gap (1)."); 4 options cùng từ loại, hợp ngữ pháp, kiểm tra collocations, phrasal verbs, prepositions, linking words / near-synonyms.',
       ];
     case 'vocab_grammar':
       return [
@@ -692,11 +729,13 @@ function aiGetEnglishFocusLines(englishFocus = 'mixed_pet') {
     case 'mixed_pet':
     default:
       return [
-        '- Phân bổ chuẩn Cambridge B1 PET & Destination B1:',
-        '  * PET Part 1: thông báo/email ngắn (30–60 từ) trong "passage" (blockquote `> `), hỏi ý nghĩa/mục đích.',
-        '  * PET Part 3: bài đọc 200–320 từ trong "passage" (giống hệt nhau cho 4–5 câu), hỏi detail (paraphrased), attitude/purpose, inference, main idea.',
-        '  * PET Part 5 Cloze: đoạn văn 130–180 từ có chỗ trống (1), (2)... trong "passage" (giống hệt nhau), 4 options cùng từ loại/ngữ pháp kiểm tra collocations, phrasal verbs, prepositions, linking words.',
-        '  * Vocab & Grammar: câu đơn ("passage": "") theo chủ điểm bài học, 4 options tương đương trình độ B1.',
+        '- Phân bổ chuẩn Cambridge B1 PET Reading (32 câu):',
+        '  * PET Part 1 (5 câu): biển báo, nhãn sản phẩm, email ngắn, SMS, ghi chú trong "passage" + MCQ 3 lựa chọn A–C.',
+        '  * PET Part 2 (5 câu): 8 đoạn mô tả A–H trong "passage" + 5 câu mô tả nhu cầu người học, 8 lựa chọn A–H.',
+        '  * PET Part 3 (5 câu): bài báo/blog 350–400 từ trong "passage" + 5 câu MCQ A–D (4 câu theo thứ tự, 1 câu ý chính/tiêu đề).',
+        '  * PET Part 4 (5 câu): Gapped Text 5 chỗ trống (1)–(5) trong "passage" + 5 câu MCQ 8 lựa chọn A–H.',
+        '  * PET Part 5 (6 câu): Multiple-Choice Cloze 6 chỗ trống + 6 câu MCQ 4 lựa chọn A–D.',
+        '  * PET Part 6 (6 câu): Open Cloze 6 chỗ trống + 6 câu "short_answer" điền 1 từ ngữ pháp.',
       ];
   }
 }
@@ -768,17 +807,21 @@ function aiGetProfilePromptSection(
       const hasCustomParts = englishParts ? aiGetEnglishPartsTotal(englishParts) > 0 : false;
       const isThptEng = aiHasThptEnglishParts(englishParts);
       const hasPet3Opt =
+        Number(englishParts?.pet_part1) > 0 ||
         Number(englishParts?.pet_listening_part1) > 0 ||
         Number(englishParts?.pet_listening_part2) > 0 ||
         Number(englishParts?.pet_listening_part4) > 0;
-      const hasPetPart3 = Number(englishParts?.pet_listening_part3) > 0;
+      const hasPet8Opt =
+        Number(englishParts?.pet_part2) > 0 || Number(englishParts?.pet_part4) > 0;
+      const hasPetShortAns =
+        Number(englishParts?.pet_part6) > 0 || Number(englishParts?.pet_listening_part3) > 0;
       const expLang =
         language === 'en'
           ? 'Tiếng Anh học thuật ngắn gọn (100% EN)'
           : 'Tiếng Việt ngắn gọn';
       const optSpecDesc =
-        hasPet3Opt || hasPetPart3
-          ? '"options" chuẩn từng phần (3 lựa chọn A–C cho PET Listening Part 1/2/4; "options": [] + "short_answers" cho PET Listening Part 3; 4 lựa chọn A–D cho các phần khác)'
+        hasPet3Opt || hasPet8Opt || hasPetShortAns
+          ? '"options" chuẩn từng phần (3 lựa chọn A–C cho PET Part 1 / PET Listening Part 1,2,4; 8 lựa chọn A–H cho PET Part 2 & Part 4; "options": [] + "short_answers" cho PET Part 6 Open Cloze & PET Listening Part 3; 4 lựa chọn A–D cho các phần khác)'
           : '4 "options"';
       return [
         isThptEng
@@ -1173,20 +1216,23 @@ export async function handleCfGenerateQuiz(request, env, userId = '') {
     const hasCalculationFocus =
       profile === 'chemistry' || profile === 'math_it' || profile === 'general';
 
-    const hasPetListening3Opt =
+    const hasPetMixedOptionShapes =
       profile === 'english' &&
-      (Number(sanitizedParts.pet_listening_part1) > 0 ||
+      (Number(sanitizedParts.pet_part1) > 0 ||
+        Number(sanitizedParts.pet_part2) > 0 ||
+        Number(sanitizedParts.pet_part4) > 0 ||
+        Number(sanitizedParts.pet_part6) > 0 ||
+        Number(sanitizedParts.pet_listening_part1) > 0 ||
         Number(sanitizedParts.pet_listening_part2) > 0 ||
+        Number(sanitizedParts.pet_listening_part3) > 0 ||
         Number(sanitizedParts.pet_listening_part4) > 0);
-    const hasPetListeningPart3 =
-      profile === 'english' && Number(sanitizedParts.pet_listening_part3) > 0;
 
     const coreRules =
       profile === 'english'
         ? [
             'QUY TẮC CHỐNG ĐOÁN MÒ & CHUẨN MCQ TIẾNG ANH:',
-            hasPetListening3Opt || hasPetListeningPart3
-              ? '- SỐ PHƯƠNG ÁN THEO TỪNG PHẦN: Câu PET Listening Part 1, Part 2 & Part 4 BẮT BUỘC CHỈ CÓ ĐÚNG 3 phương án ("options" dài đúng 3 phần tử A, B, C, "correct_index" 0..2, CẤM thêm phương án thứ 4); câu PET Listening Part 3 BẮT BUỘC dùng "question_type": "short_answer" ("options": [], "short_answers": ["..."]); các phần trắc nghiệm còn lại dùng 4 phương án A, B, C, D. Trong cùng 1 câu, các options tương đương độ dài (chênh ≤ 20–30%), cùng từ loại/cấu trúc; KHÔNG chêm chú thích/dịch nghĩa trong (...) vào riêng đáp án đúng; CẤM phương án gộp ("All/None of the above", "Both A and B").'
+            hasPetMixedOptionShapes
+              ? '- SỐ PHƯƠNG ÁN THEO TỪNG PHẦN: PET Reading Part 1 & PET Listening Part 1/2/4 CHỈ CÓ ĐÚNG 3 phương án ("options" dài đúng 3 phần tử A, B, C, "correct_index" 0..2); PET Reading Part 2 & Part 4 BẮT BUỘC CÓ ĐÚNG 8 phương án ("options" dài 8 phần tử A–H, "correct_index" 0..7); PET Reading Part 6 (Open Cloze) & PET Listening Part 3 BẮT BUỘC dùng "question_type": "short_answer" ("options": [], "short_answers": ["..."]); các phần trắc nghiệm còn lại dùng 4 phương án A, B, C, D. Trong cùng 1 câu, các options tương đương độ dài (chênh ≤ 20–30%), cùng từ loại/cấu trúc; KHÔNG chêm chú thích/dịch nghĩa trong (...) vào riêng đáp án đúng; CẤM phương án gộp ("All/None of the above", "Both A and B").'
               : '- 4 options tương đương độ dài (chênh ≤ 20–30%), cùng từ loại/cấu trúc; KHÔNG chêm chú thích/dịch nghĩa trong (...) vào riêng đáp án đúng; CẤM phương án gộp ("All/None of the above", "Both A and B"); KHÔNG copy nguyên văn từ khóa câu dẫn vào riêng đáp án đúng (paraphrase ở B1).',
             '- CẤM TỪ TUYỆT ĐỐI làm lộ đáp án sai (only, never, always, every, completely, solely, exclusively, merely / chỉ, không bao giờ, luôn luôn, mọi, tất cả, hoàn toàn, duy nhất, tuyệt đối); giữ giọng trung tính ngang nhau.',
             '- CÂN BẰNG SẮC THÁI TÍCH CỰC/TIÊU CỰC: các options theo dạng cùng sắc thái, cân bằng 2–2 hoặc nhóm đa số (đáp án đúng không đứng lẻ loi 1 sắc thái).',
@@ -1332,8 +1378,8 @@ export async function handleCfGenerateQuiz(request, env, userId = '') {
             profile === 'english'
               ? englishBreakdown
                 ? `Hãy biên soạn đúng ${effectiveCount} câu hỏi ${
-                    hasPetListening3Opt || hasPetListeningPart3
-                      ? '(theo đúng quy cách từng phần: 3 lựa chọn A–C / điền từ short_answer / 4 lựa chọn A–D nếu có'
+                    hasPetMixedOptionShapes
+                      ? '(theo đúng quy cách từng phần: 3 lựa chọn A–C / 8 lựa chọn A–H / điền từ short_answer / 4 lựa chọn A–D'
                       : 'trắc nghiệm khách quan (4 phương án A, B, C, D, chỉ 1 đáp án đúng'
                   } ${
                     isThptEnglish

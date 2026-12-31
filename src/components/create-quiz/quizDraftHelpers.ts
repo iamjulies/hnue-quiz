@@ -341,7 +341,7 @@ function sanitizeStoredDraftQuestions(rawQuestions: unknown): DraftQuestion[] {
     if (q.question_type === 'true_false') {
       return Array.isArray(q.options) && q.options.length >= TRUE_FALSE_MIN_SUB_ITEMS;
     }
-    return Array.isArray(q.options) && q.options.length >= 2 && q.options.length <= 6;
+    return Array.isArray(q.options) && q.options.length >= 2 && q.options.length <= 8;
   });
 }
 
@@ -758,9 +758,9 @@ export function parseStrictEditableQuestionsJson(
           throw new Error(`${label}: mọi phần tử trong "tf_answers" phải là boolean (true hoặc false).`);
         }
       } else {
-        if (obj.options.length < 2 || obj.options.length > 6) {
+        if (obj.options.length < 2 || obj.options.length > 8) {
           throw new Error(
-            `${label}: câu trắc nghiệm 1 đáp án ("mcq") phải có từ 2 đến 6 phương án trong "options" (hiện có ${obj.options.length}).`,
+            `${label}: câu trắc nghiệm 1 đáp án ("mcq") phải có từ 2 đến 8 phương án trong "options" (hiện có ${obj.options.length}).`,
           );
         }
         const rawCorrect = obj.correct_index ?? obj.correctIndex;

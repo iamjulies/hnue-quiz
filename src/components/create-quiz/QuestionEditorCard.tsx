@@ -1520,8 +1520,10 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                   {q.options.length === 3
-                    ? 'Trắc nghiệm 3 lựa chọn (A–C • chuẩn PET Listening)'
-                    : `Trắc nghiệm ${q.options.length} lựa chọn (hỗ trợ 2–6 phương án)`}
+                    ? 'Trắc nghiệm 3 lựa chọn (A–C • chuẩn PET Part 1 / Listening)'
+                    : q.options.length === 8
+                      ? 'Trắc nghiệm 8 lựa chọn (A–H • chuẩn PET Part 2 / Part 4)'
+                      : `Trắc nghiệm ${q.options.length} lựa chọn (hỗ trợ 2–8 phương án)`}
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {hasPromptedOptionImages && (
@@ -1547,7 +1549,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                       )}
                     </button>
                   )}
-                  {q.options.length < 6 && (
+                  {q.options.length < 8 && (
                     <button
                       type="button"
                       onClick={() => onUpdateQuestion(qIdx, { options: [...q.options, ''] })}

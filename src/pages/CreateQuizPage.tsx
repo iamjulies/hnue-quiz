@@ -1148,6 +1148,7 @@ export const CreateQuizPage: React.FC = () => {
     handleToggleEnglishSkill,
     handleChangeEnglishPartCount,
     handleApplyThptEnglishPreset,
+    handleApplyEnglishCertPreset,
     handleCopyPrompt,
     handleCopyBatchPrompt,
     handleImportJson,
@@ -1813,6 +1814,7 @@ export const CreateQuizPage: React.FC = () => {
           onToggleEnglishSkill={handleToggleEnglishSkill}
           onChangeEnglishPartCount={handleChangeEnglishPartCount}
           onApplyThptEnglishPreset={handleApplyThptEnglishPreset}
+          onApplyPetReadingPreset={() => handleApplyEnglishCertPreset('pet')}
           quizFormat={quizFormat}
           setQuizFormat={setQuizFormat}
           questionCount={questionCount}

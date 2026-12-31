@@ -133,7 +133,8 @@ export function mapQuestionRowsToDraft(rows: Question[]): DraftQuestion[] {
     const keepThreeMcq =
       !isTf &&
       opts.length === 3 &&
-      (hasSvgInQuestionOptions(opts) ||
+      (opts.every((o) => o.trim().length > 0) ||
+        hasSvgInQuestionOptions(opts) ||
         hasOptionImages(item.option_images) ||
         (Array.isArray(item.option_image_prompts) && item.option_image_prompts.length === 3) ||
         /```audio\b/i.test(item.passage || ''));
@@ -141,7 +142,7 @@ export function mapQuestionRowsToDraft(rows: Question[]): DraftQuestion[] {
     while (opts.length < minOpts) opts.push('');
     const finalOpts = isTf
       ? opts.slice(0, TRUE_FALSE_MAX_SUB_ITEMS)
-      : opts.slice(0, Math.max(minOpts, Math.min(6, opts.length)));
+      : opts.slice(0, Math.max(minOpts, Math.min(8, opts.length)));
     return {
       tempId: item.id,
       question_type: isTf ? 'true_false' : 'mcq',

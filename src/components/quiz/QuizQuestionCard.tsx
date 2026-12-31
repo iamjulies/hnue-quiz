@@ -742,14 +742,24 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
         </div>
       ) : (() => {
         const optionsHaveVisual = hasVisualInQuestionOptions(activeQ);
+        const optLen = activeQ.optionOrder.length;
+        const isCompactLetterBank =
+          !optionsHaveVisual &&
+          optLen >= 7 &&
+          activeQ.optionOrder.every((oi) => (activeQ.options[oi] || '').trim().length <= 12);
+        const isWideSentenceBank = !optionsHaveVisual && optLen >= 7 && !isCompactLetterBank;
         const useThreeColGrid =
-          (optionsHaveVisual && activeQ.optionOrder.length === 3) ||
-          (shouldLockOptionShuffle(activeQ) && activeQ.optionOrder.length === 3);
+          (optionsHaveVisual && optLen === 3) ||
+          (shouldLockOptionShuffle(activeQ) && optLen === 3);
         const gridClassName = useThreeColGrid
           ? 'grid grid-cols-1 gap-3 sm:grid-cols-3'
           : optionsHaveVisual
             ? 'grid grid-cols-1 gap-3 sm:grid-cols-2'
-            : 'space-y-3';
+            : isCompactLetterBank
+              ? 'grid grid-cols-4 gap-2 sm:grid-cols-8'
+              : isWideSentenceBank
+                ? 'grid grid-cols-1 gap-2.5 md:grid-cols-2'
+                : 'space-y-3';
 
         return (
         <div className={gridClassName}>
@@ -836,12 +846,52 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
               );
             }
 
+            if (isCompactLetterBank) {
+              const letter = String.fromCharCode(65 + dispIdx);
+              const optTrim = (activeQ.options[origIdx] || '').trim();
+              const isPureLetter = optTrim.toUpperCase() === letter;
+              return (
+                <button
+                  key={dispIdx}
+                  type="button"
+                  onClick={() => onSelectOption(activeQ.id, origIdx)}
+                  title={
+                    isEliminated && !showInstantFeedback
+                      ? `${letter} (đã gạch loại)`
+                      : `Chọn phương án ${letter}`
+                  }
+                  onContextMenu={(e) => {
+                    if (!showInstantFeedback && onToggleEliminateOption) {
+                      e.preventDefault();
+                      onToggleEliminateOption(activeQ.id, origIdx);
+                    }
+                  }}
+                  className={`cambridge-option hnue-option-btn flex flex-col items-center justify-center gap-1 rounded-2xl border px-2 py-3 text-center text-sm transition ${cardStyle} ${
+                    isEliminated && !showInstantFeedback ? 'opacity-45 line-through' : ''
+                  }`}
+                >
+                  <span
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-extrabold transition-all duration-200 ${letterBadgeCls}`}
+                  >
+                    {letter}
+                  </span>
+                  {!isPureLetter && (
+                    <span className="line-clamp-2 text-[11px] leading-tight font-medium">
+                      <MathChemRenderer content={optTrim} inline />
+                    </span>
+                  )}
+                </button>
+              );
+            }
+
             return (
               <div key={dispIdx} className="flex items-stretch gap-2">
                 <button
                   type="button"
                   onClick={() => onSelectOption(activeQ.id, origIdx)}
-                  className={`cambridge-option hnue-option-btn flex min-w-0 flex-1 items-start gap-3 rounded-2xl border p-4 text-left text-sm ${cardStyle}`}
+                  className={`cambridge-option hnue-option-btn flex min-w-0 flex-1 items-start gap-3 rounded-2xl border ${
+                    isWideSentenceBank ? 'p-3' : 'p-4'
+                  } text-left text-sm ${cardStyle}`}
                 >
                   <span
                     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold transition-all duration-200 ${letterBadgeCls}`}
@@ -862,7 +912,9 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
                     onClick={() => onToggleEliminateOption(activeQ.id, origIdx)}
                     aria-pressed={isEliminated}
                     title={isEliminated ? 'Bỏ gạch phương án' : 'Gạch bỏ phương án loại trừ'}
-                    className={`flex shrink-0 items-center justify-center rounded-2xl border px-3 transition ${
+                    className={`flex shrink-0 items-center justify-center rounded-2xl border ${
+                      isWideSentenceBank ? 'px-2' : 'px-3'
+                    } transition ${
                       isEliminated
                         ? 'border-rose-300 bg-rose-50 text-rose-600 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300'
                         : 'border-slate-200 bg-white text-slate-400 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-500 dark:hover:bg-slate-900 dark:hover:text-slate-300'
@@ -926,7 +978,11 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
         <span>
           {activeIsTf || activeIsShort
             ? 'Phím tắt: ← → chuyển câu • F gắn cờ'
-            : 'Phím tắt: A–D / 1–4 chọn đáp án • F gắn cờ • ← → chuyển câu'}
+            : activeQ.optionOrder.length > 4
+              ? 'Phím tắt: A–H / 1–8 chọn đáp án • Chuột phải gạch loại • ← → chuyển câu'
+              : activeQ.optionOrder.length === 3
+                ? 'Phím tắt: A–C / 1–3 chọn đáp án • F gắn cờ • ← → chuyển câu'
+                : 'Phím tắt: A–D / 1–4 chọn đáp án • F gắn cờ • ← → chuyển câu'}
         </span>
       </div>
     </div>

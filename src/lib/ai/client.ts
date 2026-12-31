@@ -728,7 +728,7 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
         return i % 2 === 0;
       });
     } else {
-      const cleanedMcq = rawOptions.slice(0, 6).map(stripOptionPrefix);
+      const cleanedMcq = rawOptions.slice(0, 8).map(stripOptionPrefix);
       while (cleanedMcq.length < 2) {
         cleanedMcq.push(`Phương án ${cleanedMcq.length + 1}`);
       }

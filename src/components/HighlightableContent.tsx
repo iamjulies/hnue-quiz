@@ -59,6 +59,7 @@ interface HighlightableContentProps {
   onAddHighlight: (highlight: TextHighlight) => void;
   onRequestRemove: (highlightId: string, clientX: number, clientY: number) => void;
   clearSelectionAfterHighlight?: boolean;
+  cambridgeGaps?: boolean;
   className?: string;
 }
 
@@ -271,6 +272,7 @@ export const HighlightableContent: React.FC<HighlightableContentProps> = ({
   onAddHighlight,
   onRequestRemove,
   clearSelectionAfterHighlight = true,
+  cambridgeGaps = false,
   className = '',
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -399,7 +401,7 @@ export const HighlightableContent: React.FC<HighlightableContentProps> = ({
       onClick={handleClick}
       className={className}
     >
-      <MathChemRenderer content={content} />
+      <MathChemRenderer content={content} cambridgeGaps={cambridgeGaps} />
     </div>
   );
 };

@@ -184,7 +184,7 @@ export function mapSwitchQuestionType(
     } else {
       while (mcqOpts.length < 2) mcqOpts.push('');
     }
-    const cappedMcq = mcqOpts.slice(0, 6);
+    const cappedMcq = mcqOpts.slice(0, 8);
     return {
       ...q,
       question_type: 'mcq',
