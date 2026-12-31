@@ -26,8 +26,6 @@ export type EnglishPartKey =
   | 'pet_listening_part4'
   | 'pet_writing_part1'
   | 'pet_writing_part2_choice'
-  | 'pet_writing_part2_article'
-  | 'pet_writing_part2_story'
   | 'vstep_listening'
   | 'thpt_ad_cloze'
   | 'thpt_leaflet_cloze'
@@ -357,33 +355,11 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
   },
   {
     key: 'pet_writing_part2_choice',
-    shortTitle: 'PET Writing Part 2 (Tự chọn)',
-    label: 'PET Writing Part 2 — Article hoặc Story (5.00đ)',
+    shortTitle: 'PET Writing Part 2 (Tự chọn: Article / Story)',
+    label: 'PET Writing Part 2 — Tự chọn Article hoặc Story (5.00đ)',
     hint: 'Cung cấp cả Option 1 (Article có thông báo & câu hỏi gợi mở) + Option 2 (Story có sẵn câu mở đầu) để thí sinh tự chọn 1 đề khi làm bài.',
     defaultCount: 1,
     maxCount: 2,
-    certGroup: 'pet_writing',
-    certificate: 'pet',
-    skill: 'writing',
-  },
-  {
-    key: 'pet_writing_part2_article',
-    shortTitle: 'PET Writing — Chỉ Article',
-    label: 'PET Writing Part 2 — Luyện riêng Article',
-    hint: 'Thông báo tạp chí/website (“Articles wanted!”) + tiêu đề & 2–3 câu hỏi gợi mở để viết bài báo ~100 từ.',
-    defaultCount: 1,
-    maxCount: 3,
-    certGroup: 'pet_writing',
-    certificate: 'pet',
-    skill: 'writing',
-  },
-  {
-    key: 'pet_writing_part2_story',
-    shortTitle: 'PET Writing — Chỉ Story',
-    label: 'PET Writing Part 2 — Luyện riêng Story',
-    hint: 'Đề viết truyện ngắn (~100 từ) kèm nguyên văn câu mở đầu (opening sentence) bắt buộc giữ nguyên.',
-    defaultCount: 1,
-    maxCount: 3,
     certGroup: 'pet_writing',
     certificate: 'pet',
     skill: 'writing',

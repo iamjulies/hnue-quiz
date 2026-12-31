@@ -132,12 +132,6 @@ function buildEnglishPartsSummary(parts: EnglishPartsSelection): string {
   if (parts.pet_writing_part2_choice) {
     segments.push(`${parts.pet_writing_part2_choice} bài PET Writing Part 2 (Tự chọn Article hoặc Story • question_type: writing)`);
   }
-  if (parts.pet_writing_part2_article) {
-    segments.push(`${parts.pet_writing_part2_article} bài PET Writing Part 2 — Article (question_type: writing)`);
-  }
-  if (parts.pet_writing_part2_story) {
-    segments.push(`${parts.pet_writing_part2_story} bài PET Writing Part 2 — Story (question_type: writing)`);
-  }
   if (parts.thpt_ad_cloze) {
     segments.push(`${parts.thpt_ad_cloze} câu Đọc điền Quảng cáo/Thông báo`);
   }
@@ -230,9 +224,7 @@ function getEnglishPartsPromptLines(parts: EnglishPartsSelection): string[] {
   if (!parts.pet_listening_part3) unselectedLabels.push('PET Listening Part 3');
   if (!parts.pet_listening_part4) unselectedLabels.push('PET Listening Part 4');
   if (!parts.pet_writing_part1) unselectedLabels.push('PET Writing Part 1');
-  if (!parts.pet_writing_part2_choice) unselectedLabels.push('PET Writing Part 2 (Choice)');
-  if (!parts.pet_writing_part2_article) unselectedLabels.push('PET Writing Article');
-  if (!parts.pet_writing_part2_story) unselectedLabels.push('PET Writing Story');
+  if (!parts.pet_writing_part2_choice) unselectedLabels.push('PET Writing Part 2 (Tự chọn: Article / Story)');
   if (!parts.vstep_listening) unselectedLabels.push('VSTEP Listening');
 
   const lines: string[] = [
@@ -369,16 +361,6 @@ function getEnglishPartsPromptLines(parts: EnglishPartsSelection): string[] {
         '    ("content" ghi: `Choose ONE of these questions (Option 1: Article or Option 2: Story). Write your answer in about 100 words.`; "explanation" viết 2 bài mẫu tham khảo ngắn gọn ~100 từ cho cả Option 1 Article & Option 2 Story).',
     );
   }
-  if (parts.pet_writing_part2_article) {
-    lines.push(
-      `  ${idx++}) Cambridge B1 PET Writing Part 2 — Luyện riêng Article (${parts.pet_writing_part2_article} bài, "question_type": "writing", "options": []): trong "passage" ghi \`<!--PET_WRITING:{"part":"part2_article"}-->\\n**Articles wanted!**\\n*[Tiêu đề]*\\n[2–3 câu hỏi gợi mở]\\nWrite an article answering these questions and we will publish the best ones!\`; "explanation" kèm 1 bài mẫu Article ~100 từ mức B1+.`,
-    );
-  }
-  if (parts.pet_writing_part2_story) {
-    lines.push(
-      `  ${idx++}) Cambridge B1 PET Writing Part 2 — Luyện riêng Story (${parts.pet_writing_part2_story} bài, "question_type": "writing", "options": []): trong "passage" ghi \`<!--PET_WRITING:{"part":"part2_story"}-->\\nYour English teacher has asked you to write a story.\\nYour story must begin with this sentence:\\n> [Opening sentence tiếng Anh B1 hấp dẫn]\`; "explanation" kèm 1 bài mẫu Story ~100 từ bắt đầu bằng đúng câu mở đầu đó.`,
-    );
-  }
   if (unselectedLabels.length > 0) {
     lines.push(`- CẤM tạo dạng không chọn: ${unselectedLabels.join(', ')}.`);
   }
@@ -466,9 +448,7 @@ function getProfilePromptSection(
           : 'Tiếng Việt ngắn gọn';
       const hasPetWriting =
         Number(englishParts?.pet_writing_part1) > 0 ||
-        Number(englishParts?.pet_writing_part2_choice) > 0 ||
-        Number(englishParts?.pet_writing_part2_article) > 0 ||
-        Number(englishParts?.pet_writing_part2_story) > 0;
+        Number(englishParts?.pet_writing_part2_choice) > 0;
       const optSpecDesc =
         hasPet3Opt || hasPet8Opt || hasPetShortAns || hasPetWriting
           ? '"options" chuẩn từng phần (3 lựa chọn A–C cho PET Part 1 / PET Listening Part 1,2,4; 8 lựa chọn A–H cho PET Part 2 & Part 4; "options": [] + "short_answers" cho PET Part 6 Open Cloze & PET Listening Part 3; "question_type": "writing" + "options": [] cho PET Writing; 4 lựa chọn A–D cho các phần khác)'
@@ -1282,9 +1262,7 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
   const hasEngWriting =
     profile === 'english' &&
     (Number(engSanitizedParts.pet_writing_part1) > 0 ||
-      Number(engSanitizedParts.pet_writing_part2_choice) > 0 ||
-      Number(engSanitizedParts.pet_writing_part2_article) > 0 ||
-      Number(engSanitizedParts.pet_writing_part2_story) > 0);
+      Number(engSanitizedParts.pet_writing_part2_choice) > 0);
   const hasEngShortAns = hasEngOpenCloze || hasEngListeningPart3;
   const hasOnly3OptEngMcq =
     hasEng3OptMcq &&
