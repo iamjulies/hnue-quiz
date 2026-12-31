@@ -49,6 +49,10 @@ interface QuizQuestionCardProps {
   englishPartBadge?: string | null;
   compactBankLetters?: boolean;
   isMergedShortGap?: boolean;
+  hideFooterNav?: boolean;
+  cardId?: string;
+  isHighlightedCard?: boolean;
+  onActivateCard?: () => void;
   activeIsTf: boolean;
   activeIsShort: boolean;
   activeIsMulti?: boolean;
@@ -115,6 +119,10 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
   englishPartBadge = null,
   compactBankLetters = false,
   isMergedShortGap = false,
+  hideFooterNav = false,
+  cardId,
+  isHighlightedCard = false,
+  onActivateCard,
   activeIsTf,
   activeIsShort,
   activeIsMulti = false,
@@ -174,7 +182,16 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
   ].filter(Boolean).length;
 
   return (
-    <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+    <div
+      id={cardId}
+      onPointerDown={onActivateCard}
+      onFocusCapture={onActivateCard}
+      className={`min-w-0 scroll-mt-28 rounded-3xl border bg-white p-5 shadow-xs transition sm:p-6 dark:bg-slate-900 ${
+        isHighlightedCard
+          ? 'border-indigo-400/90 ring-2 ring-indigo-500/20 dark:border-indigo-500/70'
+          : 'border-slate-200 dark:border-slate-800'
+      }`}
+    >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="cambridge-label rounded-lg bg-indigo-50 px-3 py-1 text-xs font-extrabold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
@@ -962,52 +979,56 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
         </div>
       )}
 
-      <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 dark:border-slate-800">
-        <button
-          type="button"
-          disabled={currentIndex === 0}
-          onClick={() => {
-            playTap();
-            onPrev();
-          }}
-          className="inline-flex items-center gap-1 rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold disabled:opacity-40 dark:border-slate-700"
-        >
-          <ChevronLeft className="h-4 w-4" /> Câu trước
-        </button>
+      {!hideFooterNav && (
+        <>
+          <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 dark:border-slate-800">
+            <button
+              type="button"
+              disabled={currentIndex === 0}
+              onClick={() => {
+                playTap();
+                onPrev();
+              }}
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold disabled:opacity-40 dark:border-slate-700"
+            >
+              <ChevronLeft className="h-4 w-4" /> Câu trước
+            </button>
 
-        {currentIndex < totalQuestions - 1 ? (
-          <button
-            type="button"
-            onClick={() => {
-              playTap();
-              onNext();
-            }}
-            className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
-          >
-            Câu tiếp theo <ChevronRight className="h-4 w-4" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onRequestSubmit}
-            className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
-          >
-            Hoàn thành & Nộp bài
-          </button>
-        )}
-      </div>
-      <div className="mt-3 hidden items-center justify-between gap-2 text-[11px] text-slate-400 md:flex dark:text-slate-500">
-        <span>Bôi đen đề để highlight • Bấm vào highlight để xóa</span>
-        <span>
-          {activeIsTf || activeIsShort
-            ? 'Phím tắt: ← → chuyển câu • F gắn cờ'
-            : activeQ.optionOrder.length > 4
-              ? 'Phím tắt: A–H / 1–8 chọn đáp án • Chuột phải gạch loại • ← → chuyển câu'
-              : activeQ.optionOrder.length === 3
-                ? 'Phím tắt: A–C / 1–3 chọn đáp án • F gắn cờ • ← → chuyển câu'
-                : 'Phím tắt: A–D / 1–4 chọn đáp án • F gắn cờ • ← → chuyển câu'}
-        </span>
-      </div>
+            {currentIndex < totalQuestions - 1 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  playTap();
+                  onNext();
+                }}
+                className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+              >
+                Câu tiếp theo <ChevronRight className="h-4 w-4" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onRequestSubmit}
+                className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+              >
+                Hoàn thành & Nộp bài
+              </button>
+            )}
+          </div>
+          <div className="mt-3 hidden items-center justify-between gap-2 text-[11px] text-slate-400 md:flex dark:text-slate-500">
+            <span>Bôi đen đề để highlight • Bấm vào highlight để xóa</span>
+            <span>
+              {activeIsTf || activeIsShort
+                ? 'Phím tắt: ← → chuyển câu • F gắn cờ'
+                : activeQ.optionOrder.length > 4
+                  ? 'Phím tắt: A–H / 1–8 chọn đáp án • Chuột phải gạch loại • ← → chuyển câu'
+                  : activeQ.optionOrder.length === 3
+                    ? 'Phím tắt: A–C / 1–3 chọn đáp án • F gắn cờ • ← → chuyển câu'
+                    : 'Phím tắt: A–D / 1–4 chọn đáp án • F gắn cờ • ← → chuyển câu'}
+            </span>
+          </div>
+        </>
+      )}
     </div>
   );
 };
