@@ -24,8 +24,9 @@ import {
   getNormalizedCorrectIndices,
   getNormalizedMatchItems,
   getNormalizedTrueFalseAnswers,
+  getOptionImageUrl,
   getTrueFalseSubLabel,
-  hasSvgInQuestionOptions,
+  hasVisualInQuestionOptions,
   isDropdownMatchQuestion,
   isMultiSelectQuestion,
   isShortAnswerQuestion,
@@ -41,6 +42,7 @@ import { printWithKatexReady, sanitizeFileTitle } from '../../lib/print';
 import { MathChemRenderer } from '../MathChemRenderer';
 import { PrintableResultSheet, type PrintableResultItem } from './PrintableResultSheet';
 import { QuestionImageViewer } from '../QuestionImageViewer';
+import { OptionVisualContent } from './OptionVisualContent';
 import { QuizRatingSection } from '../QuizRatingSection';
 import { DonateModal } from '../DonateModal';
 import {
@@ -1256,13 +1258,14 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                     })}
                   </div>
                 ) : (() => {
-                  const optionsHaveSvg = hasSvgInQuestionOptions(q.options);
+                  const optionsHaveVisual = hasVisualInQuestionOptions(q);
                   const useThreeColGrid =
-                    (optionsHaveSvg && q.optionOrder.length === 3) ||
+                    (optionsHaveVisual && q.optionOrder.length === 3) ||
                     (shouldLockOptionShuffle(q) && q.optionOrder.length === 3);
                   return (
                   <div className={`grid grid-cols-1 gap-2 ${useThreeColGrid ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                     {q.optionOrder.map((origIdx, dispIdx) => {
+                      const optImgUrl = getOptionImageUrl(q, origIdx);
                       const isRightOpt = origIdx === q.correct_index;
                       const isPicked = origIdx === selectedOrig;
                       let cls =
@@ -1275,7 +1278,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                           'border-rose-500 bg-rose-50 text-rose-950 dark:bg-rose-950/40 dark:text-rose-100';
                       }
 
-                      if (optionsHaveSvg) {
+                      if (optionsHaveVisual) {
                         return (
                           <div
                             key={dispIdx}
@@ -1285,7 +1288,11 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                               <strong>{String.fromCharCode(65 + dispIdx)}.</strong>
                             </div>
                             <div className="flex w-full flex-1 items-center justify-center">
-                              <MathChemRenderer content={q.options[origIdx]} inline className="w-full" />
+                              <OptionVisualContent
+                                content={q.options[origIdx]}
+                                imageUrl={optImgUrl}
+                                alt={`Lựa chọn ${String.fromCharCode(65 + dispIdx)}`}
+                              />
                             </div>
                           </div>
                         );

@@ -181,10 +181,10 @@ export async function handleCfContent(request, env, ctx, url, userId, authUser, 
         statements.push(
           env.DB.prepare(
             `INSERT OR REPLACE INTO questions (
-               id, quiz_id, question_type, passage, content, options, correct_index,
-               correct_indices, tf_answers, short_answers, match_items, explanation,
+               id, quiz_id, question_type, passage, content, options, option_images, option_image_prompts,
+               correct_index, correct_indices, tf_answers, short_answers, match_items, explanation,
                difficulty, image_url, order_index, created_at
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           ).bind(
             qId,
             quizId,
@@ -192,6 +192,10 @@ export async function handleCfContent(request, env, ctx, url, userId, authUser, 
             q.passage || '',
             q.content || '',
             JSON.stringify(Array.isArray(q.options) ? q.options : []),
+            Array.isArray(q.option_images) ? JSON.stringify(q.option_images) : null,
+            Array.isArray(q.option_image_prompts)
+              ? JSON.stringify(q.option_image_prompts)
+              : null,
             Number(q.correct_index ?? 0) || 0,
             q.correct_indices ? JSON.stringify(q.correct_indices) : null,
             q.tf_answers ? JSON.stringify(q.tf_answers) : null,

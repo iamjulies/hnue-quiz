@@ -10,6 +10,7 @@ import {
   Headphones,
   Loader2,
   Mic,
+  Palette,
   Plus,
   Redo2,
   Save,
@@ -60,6 +61,10 @@ interface QuizToolbarBarProps {
   generatingListeningBatch?: boolean;
   listeningBatchProgress?: string | null;
   onGenerateAllPendingListening?: (accent: 'en-US' | 'en-GB') => void;
+  pendingPart1ImageCount?: number;
+  generatingPart1ImagesBatch?: boolean;
+  part1ImageBatchProgress?: string | null;
+  onGenerateAllPart1Images?: () => void;
 }
 
 export const QuizToolbarBar: React.FC<QuizToolbarBarProps> = ({
@@ -96,6 +101,10 @@ export const QuizToolbarBar: React.FC<QuizToolbarBarProps> = ({
   generatingListeningBatch = false,
   listeningBatchProgress = null,
   onGenerateAllPendingListening,
+  pendingPart1ImageCount = 0,
+  generatingPart1ImagesBatch = false,
+  part1ImageBatchProgress = null,
+  onGenerateAllPart1Images,
 }) => {
   const [batchAccent, setBatchAccent] = useState<'en-US' | 'en-GB'>('en-US');
   const scrollToQuestionNum = (num: number) => {
@@ -418,6 +427,33 @@ export const QuizToolbarBar: React.FC<QuizToolbarBarProps> = ({
                   : '🎙️ Tạo toàn bộ Audio Azure AI (1 chạm)'}
               </button>
             </div>
+          </div>
+        )}
+
+        {(pendingPart1ImageCount > 0 || generatingPart1ImagesBatch) && onGenerateAllPart1Images && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-fuchsia-200 bg-fuchsia-50/85 px-3 py-2 text-xs dark:border-fuchsia-800/60 dark:bg-fuchsia-950/35">
+            <div className="flex items-center gap-2 font-bold text-fuchsia-900 dark:text-fuchsia-200">
+              <Palette className="h-4 w-4 shrink-0 text-fuchsia-600 dark:text-fuchsia-400" />
+              <span>
+                {part1ImageBatchProgress ||
+                  `Có ${pendingPart1ImageCount} câu PET Part 1 có mô tả tranh chưa vẽ bằng Workers AI`}
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={generatingPart1ImagesBatch}
+              onClick={onGenerateAllPart1Images}
+              className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-fuchsia-600 to-indigo-600 px-3 py-1.5 text-[11px] font-extrabold text-white shadow-xs hover:from-fuchsia-700 hover:to-indigo-700 disabled:opacity-60"
+            >
+              {generatingPart1ImagesBatch ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Palette className="h-3.5 w-3.5" />
+              )}
+              {generatingPart1ImagesBatch
+                ? 'Đang vẽ tranh AI...'
+                : '🎨 Vẽ tất cả tranh Part 1'}
+            </button>
           </div>
         )}
       </div>

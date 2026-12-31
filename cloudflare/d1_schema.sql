@@ -74,6 +74,8 @@ CREATE TABLE IF NOT EXISTS questions (
   passage TEXT NOT NULL DEFAULT '',
   content TEXT NOT NULL,
   options TEXT NOT NULL DEFAULT '[]',
+  option_images TEXT,
+  option_image_prompts TEXT,
   correct_index INTEGER NOT NULL DEFAULT 0,
   correct_indices TEXT,
   tf_answers TEXT,

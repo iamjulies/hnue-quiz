@@ -264,12 +264,10 @@ function getEnglishPartsPromptLines(parts: EnglishPartsSelection): string[] {
     lines.push(
       `  ${idx++}) Cambridge B1 PET Listening Part 1 (${parts.pet_listening_part1} câu chọn tranh A–C = ${parts.pet_listening_part1} tình huống đời sống ngắn độc lập 55–85 từ): mỗi câu có 1 "passage" RIÊNG dạng block audio:\n` +
         '```audio\nurl: \nmaxPlays: 2\ntranscript: |\n  Man: ...\n  Woman: ...\n```\n' +
-        '    (dùng nhãn `Man:`, `Woman:`, `Speaker A:`, `Speaker B:`, hoặc `Narrator:` cho độc thoại thông báo). BẮT BUỘC GÂY NHIỄU ĐỦ CẢ 3 HÌNH: chi tiết của cả 3 phương án A, B, C đều phải được nhắc tới trong transcript (người nói cân nhắc/loại trừ 2 phương án sai trước khi chốt đáp án đúng). Đặt "question_type": "mcq", chỉ dùng ĐÚNG 3 phương án ("correct_index" từ 0 đến 2) và vẽ **SVG line-art tối giản kiểu sách đề thi Cambridge** (`stroke="currentColor"`, `fill="none"`, `stroke-width="2"`, `stroke-linecap="round"`, `stroke-linejoin="round"`, KHÔNG `<script>`, `on*`, `<image>`, link ngoài; vẽ rõ từng chi tiết bẫy như kim đồng hồ, số lượng, hướng mũi tên, chữ/số).\n' +
-        '    • **CHỦ ĐỀ SVG ĐƯỢC PHÉP (BẮT BUỘC CHỈ CHỌN TRONG 6 NHÓM SAU):** (1) Giờ giấc (đồng hồ kim hoặc đồng hồ số); (2) Thời tiết (mặt trời, đám mây, giọt mưa, gió, nhiệt kế); (3) Lịch / Ngày tháng (tờ lịch, thứ–ngày); (4) Vé / Nhãn giá / Bảng thông tin (giá tiền, số cổng, giờ tàu/xe, mã phòng); (5) Sơ đồ đường đi / La bàn (mũi tên rẽ trái/phải, ngã tư, hướng N/E/S/W); (6) Biển báo đơn giản (ký hiệu cấm/chỉ dẫn rõ nét).\n' +
-        '    • **CẤM TUYỆT ĐỐI** chọn các cảnh phức tạp có người, quần áo, đồ ăn, động vật, phong cảnh hoặc nội thất nhiều chi tiết (vì SVG line-art dễ bị vẽ trừu tượng khó đoán).\n' +
-        '    • **QUY TẮC VẼ ĐỒNG HỒ KIM:** Tính CHÍNH XÁC tọa độ đầu kim giờ & kim phút theo tỷ lệ góc thực tế (`12h = 0°` ở đỉnh `(cx, cy - r)`, mỗi giờ `= 30°`, mỗi phút `= 6°`, và kim giờ dịch thêm `0.5° × phút` — ví dụ `8:30` thì kim phút chỉ thẳng xuống số `6` (`180°`), còn kim giờ nằm CHÍNH GIỮA số `8` và số `9` (`255°`), KHÔNG chỉ cứng vào số `8`). Luôn vẽ kèm 4 vạch mốc `12, 3, 6, 9` (hoặc 12 vạch) và phân biệt rõ kim giờ ngắn – kim phút dài.\n' +
-        '    • **Cách trình bày SVG chuẩn (khuyên dùng để trộn được đáp án A/B/C):** đặt 1 câu hỏi ngắn trong "content" (VD: "What time will the train leave?"), và đặt 3 khối ```svg riêng biệt (`viewBox="0 0 180 130"`, KHÔNG ghi chữ A/B/C trong SVG) vào 3 phần tử của mảng "options": ["```svg\\n<svg ...>...</svg>\\n```", "```svg\\n<svg ...>...</svg>\\n```", "```svg\\n<svg ...>...</svg>\\n```"].\n' +
-        '    • **Cách dự phòng (nếu cần 1 khung chung 3 ô ngang để so sánh trực diện):** đặt câu hỏi + 1 khối ```svg (`viewBox="0 0 660 200"`) chia 3 khung ngang rõ nhãn `A`, `B`, `C` vào cuối "content" và đặt "options": ["Picture A", "Picture B", "Picture C"].',
+        '    (dùng nhãn `Man:`, `Woman:`, `Speaker A:`, `Speaker B:`, hoặc `Narrator:` cho độc thoại thông báo). BẮT BUỘC GÂY NHIỄU ĐỦ CẢ 3 HÌNH: chi tiết của cả 3 phương án A, B, C đều phải được nhắc tới trong transcript (người nói cân nhắc/loại trừ 2 phương án sai trước khi chốt đáp án đúng). Đặt "question_type": "mcq", chỉ dùng ĐÚNG 3 phương án ("correct_index" từ 0 đến 2) theo **CHIẾN LƯỢC HYBRID**:\n' +
+        '    • **Nhóm A — Câu hỏi Giờ giấc (đồng hồ kim/số), Thời tiết, Lịch / Ngày tháng, Vé / Nhãn giá / Bảng thông tin, Sơ đồ đường đi / La bàn, Biển báo đơn giản:** vẽ thẳng **3 khối ` ```svg ` line-art chuẩn xác** (`viewBox="0 0 180 130"`, `stroke="currentColor"`, `fill="none"`, `stroke-width="2"`, KHÔNG ghi chữ A/B/C trong SVG) vào 3 phần tử của `"options"` (KHÔNG cần `option_image_prompts`). Riêng **đồng hồ kim**, BẮT BUỘC tính CHÍNH XÁC tọa độ góc kim giờ (`30°/giờ + 0.5°×phút`, VD `8:30` thì kim giờ nằm giữa số 8 và 9) & kim phút (`6°/phút`), kèm vạch `12, 3, 6, 9`.\n' +
+        '    • **Nhóm B — Câu hỏi tình huống đời sống giàu chi tiết (đồ vật, quần áo, món ăn, phòng ốc, hoạt động, phương tiện, vị trí...):** xuất thêm `"option_image_prompts": ["...", "...", "..."]` gồm **3 prompt tiếng Anh** rõ ràng, khác biệt chính xác đúng chi tiết bẫy của A, B, C theo style: `clean black-and-white line illustration, Cambridge exam picture style, white background, no text, no letters, centered object, <chi tiết bẫy>` (để người soạn bấm vẽ ảnh AI bằng Workers AI); ĐỒNG THỜI vẫn điền 3 khối ` ```svg ` line-art tối giản trong `"options"` (`viewBox="0 0 180 130"`, KHÔNG ghi chữ A/B/C) làm **hình fallback nhẹ** hiển thị ngay khi chưa bấm vẽ ảnh AI.\n' +
+        '    • (CẤM `<script>`, `on*`, `<image>`, link ngoài trong SVG fallback).',
     );
   }
   if (parts.pet_listening_part2) {
@@ -1200,7 +1198,7 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
         : '';
 
   const eng3OptJsonConstraint = hasEng3OptMcq
-    ? '- Với mỗi câu PET Listening Part 1, Part 2 & Part 4 ("question_type": "mcq"): mảng "options" CHỈ GỒM ĐÚNG 3 PHƯƠNG ÁN [A, B, C] ("correct_index" từ 0 đến 2), TUYỆT ĐỐI KHÔNG thêm phương án thứ 4.'
+    ? '- Với mỗi câu PET Listening Part 1, Part 2 & Part 4 ("question_type": "mcq"): mảng "options" CHỈ GỒM ĐÚNG 3 PHƯƠNG ÁN [A, B, C] ("correct_index" từ 0 đến 2), TUYỆT ĐỐI KHÔNG thêm phương án thứ 4. Với các câu PET Listening Part 1 về đồ vật/phòng ốc/hoạt động/phương tiện/tình huống đời sống, thêm "option_image_prompts" (mảng 3 chuỗi mô tả tiếng Anh style "clean black-and-white line illustration, white background, no text") kèm 3 SVG fallback nhẹ trong "options".'
     : '';
 
   const multiSelectJsonConstraint =
@@ -1326,6 +1324,24 @@ ${sampleOptsJson}
       "\`\`\`svg\\n<svg viewBox=\\"0 0 180 130\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"2\\" stroke-linecap=\\"round\\" stroke-linejoin=\\"round\\"><circle cx=\\"90\\" cy=\\"65\\" r=\\"46\\"/><line x1=\\"90\\" y1=\\"19\\" x2=\\"90\\" y2=\\"25\\"/><line x1=\\"136\\" y1=\\"65\\" x2=\\"130\\" y2=\\"65\\"/><line x1=\\"90\\" y1=\\"111\\" x2=\\"90\\" y2=\\"105\\"/><line x1=\\"44\\" y1=\\"65\\" x2=\\"50\\" y2=\\"65\\"/><line x1=\\"90\\" y1=\\"65\\" x2=\\"113\\" y2=\\"62\\" stroke-width=\\"3\\"/><line x1=\\"90\\" y1=\\"65\\" x2=\\"54\\" y2=\\"65\\"/></svg>\\n\`\`\`"
     ],
     "explanation": "Hai người lần lượt nhắc tới 3:15 và 2:30 nhưng loại trừ vì đóng cửa sớm và xe buýt tới lúc 2:45, nên chốt gặp nhau lúc 2:45 (quarter to three).",
+    "correct_index": 2,
+    "difficulty": "easy"
+  },
+  {
+    "question_type": "mcq",
+    "passage": "\`\`\`audio\\nurl: \\nmaxPlays: 2\\ntranscript: |\\n  Woman: Where did you leave my umbrella? Is it next to the sofa?\\n  Man: I moved it off the chair earlier and put it inside the hallway stand behind the umbrella bucket.\\n  Woman: Oh great, right by the front door!\\n\`\`\`",
+    "content": "Where is the umbrella now?",
+    "options": [
+      "\`\`\`svg\\n<svg viewBox=\\"0 0 180 130\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"2\\"><rect x=\\"35\\" y=\\"55\\" width=\\"90\\" height=\\"42\\" rx=\\"6\\"/><path d=\\"M135 50v48M135 50a10 10 0 0 1 20 0\\"/></svg>\\n\`\`\`",
+      "\`\`\`svg\\n<svg viewBox=\\"0 0 180 130\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"2\\"><rect x=\\"50\\" y=\\"60\\" width=\\"46\\" height=\\"38\\"/><path d=\\"M60 46h26M73 46v44\\"/></svg>\\n\`\`\`",
+      "\`\`\`svg\\n<svg viewBox=\\"0 0 180 130\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"2\\"><rect x=\\"28\\" y=\\"24\\" width=\\"46\\" height=\\"80\\"/><rect x=\\"96\\" y=\\"58\\" width=\\"34\\" height=\\"46\\"/><path d=\\"M113 38v40M113 38a9 9 0 0 1 18 0\\"/></svg>\\n\`\`\`"
+    ],
+    "option_image_prompts": [
+      "clean black-and-white line illustration, white background, no text, folded umbrella leaning beside a living room sofa",
+      "clean black-and-white line illustration, white background, no text, folded umbrella lying flat across a wooden dining chair",
+      "clean black-and-white line illustration, white background, no text, folded umbrella standing inside a hallway stand beside a closed front door"
+    ],
+    "explanation": "Chiếc ô không còn trên ghế (chair) và không ở cạnh ghế sofa mà đang đặt trong giá để ô ở hành lang cạnh cửa chính.",
     "correct_index": 2,
     "difficulty": "easy"
   }`);

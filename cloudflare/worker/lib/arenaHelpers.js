@@ -147,6 +147,7 @@ const ARENA_FIXED_LETTER_OPT_RE =
 function shouldLockArenaOptionShuffle(q) {
   const opts = Array.isArray(q?.options) ? q.options : [];
   if (opts.length === 0) return false;
+  if (Array.isArray(q?.option_images) && q.option_images.some(Boolean)) return false;
   if (opts.some((opt) => /```svg\b|<svg\b/i.test(String(opt || '')))) return false;
   if (opts.every((opt) => ARENA_FIXED_LETTER_OPT_RE.test(String(opt || '').trim()))) {
     return true;
@@ -185,6 +186,9 @@ export function shuffleArenaQuestionOptions(q) {
   const nextQuestion = {
     ...q,
     options: shuffledOptions,
+    ...(Array.isArray(q.option_images)
+      ? { option_images: order.map((oldIdx) => q.option_images[oldIdx] ?? null) }
+      : {}),
   };
 
   if (qType === 'mcq') {
@@ -258,6 +262,7 @@ export function stripArenaQuestion(q, includeSecrets = false) {
     passage: q.passage || '',
     content: q.content || '',
     options: Array.isArray(q.options) ? q.options : [],
+    option_images: Array.isArray(q.option_images) ? q.option_images : null,
     tf_count: tfList.length,
     match_prompts: matchItems.map((m, idx) => ({
       key: String(idx),

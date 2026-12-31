@@ -80,6 +80,8 @@ export const TABLE_CACHE_CONTROL = {
 
 export const JSON_COLUMNS = new Set([
   'options',
+  'option_images',
+  'option_image_prompts',
   'correct_indices',
   'tf_answers',
   'short_answers',

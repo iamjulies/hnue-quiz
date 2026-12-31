@@ -21,6 +21,7 @@ import {
 } from '../lib/r2Catalog.js';
 import { checkKvRateLimit, rateLimitResponse } from '../lib/siteStatus.js';
 import { handleCfGenerateQuiz } from './cfAiQuiz.js';
+import { handleCfAiImage } from './cfAiImage.js';
 import { handleCfContent } from './cfContent.js';
 import { handleCfFollows } from './cfFollows.js';
 import { handleCfMedia } from './cfMedia.js';
@@ -264,7 +265,7 @@ export async function handleCfUserApi(request, env, ctx, url, authUser) {
     }
 
     const { results: qRows } = await env.DB.prepare(
-      `SELECT id, question_type, passage, content, options, correct_index, correct_indices,
+      `SELECT id, question_type, passage, content, options, option_images, correct_index, correct_indices,
               tf_answers, short_answers, match_items, explanation, difficulty, image_url, order_index
        FROM questions
        WHERE quiz_id = ?
@@ -299,6 +300,9 @@ export async function handleCfUserApi(request, env, ctx, url, authUser) {
         passage: String(q.passage || ''),
         content: String(q.content || ''),
         options: Array.isArray(parseJson(q.options, [])) ? parseJson(q.options, []) : [],
+        option_images: Array.isArray(parseJson(q.option_images, null))
+          ? parseJson(q.option_images, null)
+          : null,
         correct_index: Number(q.correct_index ?? 0),
         correct_indices: parseJson(q.correct_indices, null),
         tf_answers: parseJson(q.tf_answers, null),
@@ -1627,6 +1631,11 @@ export async function handleCfUserApi(request, env, ctx, url, authUser) {
   // --- 15. /api/cf/ai/generate-quiz (POST) ---
   if (subPath === '/ai/generate-quiz') {
     return await handleCfGenerateQuiz(request, env, userId);
+  }
+
+  // --- 15b. /api/cf/ai-image (POST generate option illustration via Workers AI + store to R2) ---
+  if (subPath === '/ai-image') {
+    return await handleCfAiImage(request, env, userId, method);
   }
 
   // --- 16. /api/cf/semantic-recommend (POST, JWT required) ---

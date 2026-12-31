@@ -9,8 +9,9 @@ import {
   getNormalizedCorrectIndices,
   getNormalizedMatchItems,
   getNormalizedTrueFalseAnswers,
+  getOptionImageUrl,
   getTrueFalseSubLabel,
-  hasSvgInQuestionOptions,
+  hasVisualInQuestionOptions,
   isDropdownMatchQuestion,
   isEducationPsychCourseContext,
   isMultiSelectQuestion,
@@ -23,6 +24,7 @@ import {
 } from '../lib/scoring';
 import { CustomSelect } from './CustomSelect';
 import { MathChemRenderer } from './MathChemRenderer';
+import { OptionVisualContent } from './quiz/OptionVisualContent';
 
 export interface WrongBankPracticeItem {
   question: Question;
@@ -558,13 +560,14 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
             )}
           </div>
         ) : (() => {
-          const optionsHaveSvg = hasSvgInQuestionOptions(activeQ.options);
+          const optionsHaveVisual = hasVisualInQuestionOptions(activeQ);
           const useThreeColGrid =
-            (optionsHaveSvg && activeItem.optionOrder.length === 3) ||
+            (optionsHaveVisual && activeItem.optionOrder.length === 3) ||
             (shouldLockOptionShuffle(activeQ) && activeItem.optionOrder.length === 3);
           return (
           <div className={`grid grid-cols-1 gap-2.5 ${useThreeColGrid ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
             {activeItem.optionOrder.map((origIdx, dispIdx) => {
+              const optImgUrl = getOptionImageUrl(activeQ, origIdx);
               const isPicked = pickedOrig === origIdx;
               const isCorrectOpt = origIdx === activeQ.correct_index;
 
@@ -582,7 +585,7 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
                 }
               }
 
-              if (optionsHaveSvg) {
+              if (optionsHaveVisual) {
                 return (
                   <button
                     key={origIdx}
@@ -595,7 +598,11 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
                       <strong>{String.fromCharCode(65 + dispIdx)}.</strong>
                     </div>
                     <div className="flex w-full flex-1 items-center justify-center">
-                      <MathChemRenderer content={activeQ.options[origIdx]} inline className="w-full" />
+                      <OptionVisualContent
+                        content={activeQ.options[origIdx]}
+                        imageUrl={optImgUrl}
+                        alt={`Lựa chọn ${String.fromCharCode(65 + dispIdx)}`}
+                      />
                     </div>
                   </button>
                 );

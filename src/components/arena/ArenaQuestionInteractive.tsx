@@ -2,7 +2,9 @@ import React from 'react';
 import { CheckCircle2, XCircle, Zap } from 'lucide-react';
 import type { ArenaQuestion } from '../../lib/cfDataApi';
 import { playPop } from '../../lib/sfx';
+import { getOptionImageUrl, hasVisualInQuestionOptions } from '../../lib/scoring';
 import { MathChemRenderer } from '../MathChemRenderer';
+import { OptionVisualContent } from '../quiz/OptionVisualContent';
 import { KAHOOT_OPTION_THEMES, type ArenaQuestionInputState } from './arenaHelpers';
 
 export const ArenaQuestionInteractive: React.FC<{
@@ -279,12 +281,13 @@ export const ArenaQuestionInteractive: React.FC<{
   const selectedIdx = typeof value.selectedIndex === 'number' ? value.selectedIndex : null;
   const correctIdx = revealMode ? Number(question.correct_index ?? 0) : null;
 
-  const optionsHaveSvg = question.options.some((opt) => /```svg\b|<svg\b/i.test(String(opt || '')));
-  const useThreeColGrid = optionsHaveSvg && question.options.length === 3;
+  const optionsHaveVisual = hasVisualInQuestionOptions(question);
+  const useThreeColGrid = optionsHaveVisual && question.options.length === 3;
 
   return (
     <div className={`grid grid-cols-1 gap-3 ${useThreeColGrid ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
       {question.options.map((opt, idx) => {
+        const optImgUrl = getOptionImageUrl(question, idx);
         const theme = KAHOOT_OPTION_THEMES[idx % KAHOOT_OPTION_THEMES.length];
         const isPicked = selectedIdx === idx;
         const isCorrect = revealMode && correctIdx === idx;
@@ -346,7 +349,7 @@ export const ArenaQuestionInteractive: React.FC<{
             }}
             className={`hnue-spring-btn relative flex flex-col justify-between gap-2 overflow-hidden rounded-2xl border p-4 text-left transition ${cardCls}`}
           >
-            {optionsHaveSvg ? (
+            {optionsHaveVisual ? (
               <>
                 <div className="flex w-full items-center justify-between gap-2">
                   {badgeNode}
@@ -358,7 +361,11 @@ export const ArenaQuestionInteractive: React.FC<{
                   )}
                 </div>
                 <div className="flex w-full flex-1 items-center justify-center">
-                  <MathChemRenderer content={opt} inline className="w-full" />
+                  <OptionVisualContent
+                    content={opt}
+                    imageUrl={optImgUrl}
+                    alt={`Lựa chọn ${String.fromCharCode(65 + idx)}`}
+                  />
                 </div>
               </>
             ) : (

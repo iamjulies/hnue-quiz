@@ -1197,6 +1197,21 @@ export const cfMedia = {
   },
 };
 
+export interface CfAiImageResponse {
+  ok: boolean;
+  key: string;
+  url: string;
+}
+
+export const cfAiImage = {
+  async generate(payload: { prompt: string }): Promise<CfAiImageResponse> {
+    return await cfRequest<CfAiImageResponse>('/api/cf/ai-image', {
+      method: 'POST',
+      body: JSON.stringify({ prompt: payload.prompt }),
+    });
+  },
+};
+
 export interface CfListeningTtsResponse {
   ok: boolean;
   cached: boolean;
@@ -1440,6 +1455,7 @@ export interface ArenaQuestion {
   passage: string;
   content: string;
   options: string[];
+  option_images?: (string | null)[] | null;
   tf_count: number;
   match_prompts: Array<{ key: string; label: string }>;
   match_choices: string[];

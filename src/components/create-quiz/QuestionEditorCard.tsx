@@ -14,11 +14,14 @@ import {
   ImagePlus,
   Loader2,
   Mic,
+  Palette,
   Plus,
+  RefreshCw,
   Trash2,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../lib/auth';
+import { cfAiImage } from '../../lib/cfDataApi';
 import { uploadQuestionImage } from '../../lib/imageCompression';
 import {
   extractFirstAudioBlockFromPassage,
@@ -27,9 +30,11 @@ import {
 import {
   getNormalizedCorrectIndices,
   getNormalizedTrueFalseAnswers,
+  getOptionImageUrl,
   getTrueFalseSubLabel,
-  hasSvgInQuestionOptions,
+  hasOptionImages,
   hasSvgMarkup,
+  hasVisualInQuestionOptions,
   shouldLockOptionShuffle,
   TRUE_FALSE_MAX_SUB_ITEMS,
   TRUE_FALSE_MIN_SUB_ITEMS,
@@ -43,6 +48,7 @@ import type {
 } from '../../types/database';
 import { MathChemRenderer } from '../MathChemRenderer';
 import { QuestionImageViewer } from '../QuestionImageViewer';
+import { OptionVisualContent } from '../quiz/OptionVisualContent';
 import { ListeningAudioComposerModal } from './ListeningAudioComposerModal';
 
 interface QuestionEditorCardProps {
@@ -149,6 +155,10 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
+  const [drawingAiImages, setDrawingAiImages] = useState(false);
+  const [drawingProgressText, setDrawingProgressText] = useState<string | null>(null);
+  const [drawingOptionIdx, setDrawingOptionIdx] = useState<number | null>(null);
+  const [aiImageError, setAiImageError] = useState<string | null>(null);
   const [sharedChoicesInput, setSharedChoicesInput] = useState('');
   const [showPassage, setShowPassage] = useState(() => Boolean(q.passage?.trim()));
   const [showListeningModal, setShowListeningModal] = useState(false);
@@ -159,6 +169,62 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
   const isPassageAudioPending = Boolean(
     parsedPassageAudio && !parsedPassageAudio.url && parsedPassageAudio.transcript.trim(),
   );
+  const hasPromptedOptionImages =
+    Array.isArray(q.option_image_prompts) && q.option_image_prompts.some((p) => p?.trim());
+  const hasGeneratedOptionImages = hasOptionImages(q.option_images);
+
+  const handleDrawAiOptionImages = async (targetIdx?: number) => {
+    if (drawingAiImages) return;
+    const prompts = Array.isArray(q.option_image_prompts) ? q.option_image_prompts : [];
+    const currentImages: (string | null)[] = q.options.map((_, i) => q.option_images?.[i] ?? null);
+
+    let indicesToDraw: number[] = [];
+    if (typeof targetIdx === 'number') {
+      if (prompts[targetIdx]?.trim()) {
+        indicesToDraw = [targetIdx];
+      }
+    } else {
+      const missingIndices = q.options
+        .map((_, i) => i)
+        .filter((i) => Boolean(prompts[i]?.trim()) && !currentImages[i]?.trim());
+      indicesToDraw =
+        missingIndices.length > 0
+          ? missingIndices
+          : q.options.map((_, i) => i).filter((i) => Boolean(prompts[i]?.trim()));
+    }
+
+    if (indicesToDraw.length === 0) return;
+
+    setAiImageError(null);
+    setDrawingAiImages(true);
+    try {
+      const workingImages = [...currentImages];
+      for (let step = 0; step < indicesToDraw.length; step += 1) {
+        const optIdx = indicesToDraw[step];
+        const promptText = (prompts[optIdx] || '').trim();
+        if (!promptText) continue;
+        setDrawingOptionIdx(optIdx);
+        setDrawingProgressText(
+          indicesToDraw.length > 1
+            ? `Đang vẽ ${String.fromCharCode(65 + optIdx)} (${step + 1}/${indicesToDraw.length})...`
+            : `Đang vẽ ${String.fromCharCode(65 + optIdx)}...`,
+        );
+        const res = await cfAiImage.generate({ prompt: promptText });
+        workingImages[optIdx] = res.url;
+        onUpdateQuestion(qIdx, { option_images: [...workingImages] });
+      }
+    } catch (err) {
+      setAiImageError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Không thể vẽ tranh AI lúc này. Vui lòng thử lại.',
+      );
+    } finally {
+      setDrawingAiImages(false);
+      setDrawingProgressText(null);
+      setDrawingOptionIdx(null);
+    }
+  };
 
   const normalizedCourseCode = (courseCode || '').toUpperCase();
   const normalizedCourseName = (courseName || '').toLowerCase();
@@ -732,18 +798,19 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
               })}
             </div>
           ) : (() => {
-            const optionsHaveSvg = hasSvgInQuestionOptions(q.options);
+            const optionsHaveVisual = hasVisualInQuestionOptions(q);
             const useThreeColGrid =
-              (optionsHaveSvg && q.options.length === 3) ||
+              (optionsHaveVisual && q.options.length === 3) ||
               (shouldLockOptionShuffle(q) && q.options.length === 3);
             return (
               <div className={`grid grid-cols-1 gap-2 ${useThreeColGrid ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                 {q.options.map((opt, oIdx) => {
+                  const optImgUrl = getOptionImageUrl(q, oIdx);
                   const optCls =
                     q.correct_index === oIdx
                       ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30'
                       : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900';
-                  if (optionsHaveSvg) {
+                  if (optionsHaveVisual) {
                     return (
                       <div
                         key={oIdx}
@@ -753,7 +820,11 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                           <strong>{String.fromCharCode(65 + oIdx)}.</strong>
                         </div>
                         <div className="flex w-full flex-1 items-center justify-center">
-                          <MathChemRenderer content={opt} inline className="w-full" />
+                          <OptionVisualContent
+                            content={opt}
+                            imageUrl={optImgUrl}
+                            alt={`Lựa chọn ${String.fromCharCode(65 + oIdx)}`}
+                          />
                         </div>
                       </div>
                     );
@@ -1419,21 +1490,58 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                     ? 'Trắc nghiệm 3 lựa chọn (A–C • chuẩn PET Listening)'
                     : `Trắc nghiệm ${q.options.length} lựa chọn (hỗ trợ 2–6 phương án)`}
                 </span>
-                {q.options.length < 6 && (
-                  <button
-                    type="button"
-                    onClick={() => onUpdateQuestion(qIdx, { options: [...q.options, ''] })}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-                  >
-                    <Plus className="h-3 w-3" /> Thêm phương án ({String.fromCharCode(65 + q.options.length)})
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {hasPromptedOptionImages && (
+                    <button
+                      type="button"
+                      disabled={drawingAiImages}
+                      onClick={() => void handleDrawAiOptionImages()}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-fuchsia-300 bg-gradient-to-r from-fuchsia-50 to-indigo-50 px-2.5 py-1 text-[11px] font-extrabold text-fuchsia-800 shadow-2xs transition hover:from-fuchsia-100 hover:to-indigo-100 disabled:opacity-60 dark:border-fuchsia-800/70 dark:from-fuchsia-950/50 dark:to-indigo-950/50 dark:text-fuchsia-200"
+                    >
+                      {drawingAiImages ? (
+                        <>
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                          {drawingProgressText || 'Đang vẽ tranh AI...'}
+                        </>
+                      ) : (
+                        <>
+                          <Palette className="h-3 w-3" />
+                          {hasGeneratedOptionImages &&
+                          q.options.every((_, i) => !q.option_image_prompts?.[i]?.trim() || Boolean(q.option_images?.[i]?.trim()))
+                            ? '🎨 Vẽ lại tranh AI (A/B/C)'
+                            : '🎨 Vẽ tranh AI (A/B/C)'}
+                        </>
+                      )}
+                    </button>
+                  )}
+                  {q.options.length < 6 && (
+                    <button
+                      type="button"
+                      onClick={() => onUpdateQuestion(qIdx, { options: [...q.options, ''] })}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                    >
+                      <Plus className="h-3 w-3" /> Thêm phương án ({String.fromCharCode(65 + q.options.length)})
+                    </button>
+                  )}
+                </div>
               </div>
+              {aiImageError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+                  {aiImageError}
+                </div>
+              )}
               <div className="grid gap-2.5 sm:grid-cols-2">
                 {q.options.map((opt, oIdx) => {
+                  const optImgUrl = getOptionImageUrl(q, oIdx);
+                  const optPrompt = q.option_image_prompts?.[oIdx] ?? '';
+                  const hasPromptBox =
+                    Boolean(optPrompt.trim()) ||
+                    hasPromptedOptionImages ||
+                    Boolean(optImgUrl);
                   const optIsSvg = hasSvgMarkup(opt) || opt.includes('\n');
+                  const isWideCard = optIsSvg || hasPromptBox;
                   return (
-                  <div key={oIdx} className={`space-y-1.5 ${optIsSvg ? 'sm:col-span-2 rounded-xl border border-slate-200/80 bg-white/70 p-2.5 dark:border-slate-800 dark:bg-slate-900/60' : ''}`}>
+                  <div key={oIdx} className={`space-y-1.5 ${isWideCard ? 'sm:col-span-2 rounded-xl border border-slate-200/80 bg-white/70 p-2.5 dark:border-slate-800 dark:bg-slate-900/60' : ''}`}>
                     <div className={`flex gap-2 ${optIsSvg ? 'items-start' : 'items-center'}`}>
                       <input
                         type="radio"
@@ -1488,6 +1596,12 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                           type="button"
                           onClick={() => {
                             const nextOpts = q.options.filter((_, idx) => idx !== oIdx);
+                            const nextImages = Array.isArray(q.option_images)
+                              ? q.option_images.filter((_, idx) => idx !== oIdx)
+                              : undefined;
+                            const nextPrompts = Array.isArray(q.option_image_prompts)
+                              ? q.option_image_prompts.filter((_, idx) => idx !== oIdx)
+                              : undefined;
                             const nextCorrect =
                               q.correct_index === oIdx
                                 ? 0
@@ -1496,6 +1610,8 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                                   : q.correct_index;
                             onUpdateQuestion(qIdx, {
                               options: nextOpts,
+                              ...(nextImages ? { option_images: nextImages } : {}),
+                              ...(nextPrompts ? { option_image_prompts: nextPrompts } : {}),
                               correct_index: Math.max(0, Math.min(nextOpts.length - 1, nextCorrect)),
                             });
                           }}
@@ -1506,9 +1622,80 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                         </button>
                       )}
                     </div>
-                    {hasSvgMarkup(opt) && (
+                    {optImgUrl ? (
+                      <div className="space-y-1.5 pl-6">
+                        <div className="flex flex-col items-center gap-2 rounded-xl border border-fuchsia-200/80 bg-white p-2.5 dark:border-fuchsia-900/50 dark:bg-slate-950">
+                          <img
+                            src={optImgUrl}
+                            alt={`Tranh AI phương án ${String.fromCharCode(65 + oIdx)}`}
+                            className="mx-auto max-h-40 w-full max-w-xs rounded-lg object-contain"
+                          />
+                          <div className="flex flex-wrap items-center gap-2">
+                            {optPrompt.trim() && (
+                              <button
+                                type="button"
+                                disabled={drawingAiImages}
+                                onClick={() => void handleDrawAiOptionImages(oIdx)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-fuchsia-200 bg-fuchsia-50 px-2 py-0.5 text-[11px] font-bold text-fuchsia-700 hover:bg-fuchsia-100 disabled:opacity-60 dark:border-fuchsia-800 dark:bg-fuchsia-950/50 dark:text-fuchsia-300"
+                              >
+                                {drawingOptionIdx === oIdx ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <RefreshCw className="h-3 w-3" />
+                                )}
+                                Vẽ lại tranh {String.fromCharCode(65 + oIdx)}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextImages = q.options.map((_, i) =>
+                                  i === oIdx ? null : (q.option_images?.[i] ?? null),
+                                );
+                                onUpdateQuestion(qIdx, { option_images: nextImages });
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              Xóa ảnh AI (dùng SVG)
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : hasSvgMarkup(opt) ? (
                       <div className="pl-6">
-                        <MathChemRenderer content={opt} inline />
+                        <MathChemRenderer content={opt} inline className="w-full" />
+                      </div>
+                    ) : null}
+                    {hasPromptBox && (
+                      <div className="flex flex-wrap items-center gap-1.5 pl-6">
+                        <input
+                          type="text"
+                          value={optPrompt}
+                          onChange={(e) => {
+                            const nextPrompts = q.options.map((_, i) =>
+                              i === oIdx ? e.target.value : (q.option_image_prompts?.[i] ?? ''),
+                            );
+                            onUpdateQuestion(qIdx, { option_image_prompts: nextPrompts });
+                          }}
+                          placeholder={`Prompt tiếng Anh vẽ tranh ${String.fromCharCode(65 + oIdx)} (clean black-and-white line illustration...)`}
+                          className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-700 outline-none focus:border-fuchsia-400 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                        />
+                        {optPrompt.trim() && !optImgUrl && (
+                          <button
+                            type="button"
+                            disabled={drawingAiImages}
+                            onClick={() => void handleDrawAiOptionImages(oIdx)}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-fuchsia-200 bg-fuchsia-50 px-2 py-1 text-[11px] font-bold text-fuchsia-700 hover:bg-fuchsia-100 disabled:opacity-60 dark:border-fuchsia-800 dark:bg-fuchsia-950/50 dark:text-fuchsia-300"
+                          >
+                            {drawingOptionIdx === oIdx ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <Palette className="h-3 w-3" />
+                            )}
+                            Vẽ {String.fromCharCode(65 + oIdx)}
+                          </button>
+                        )}
                       </div>
                     )}
                     {lintOptionWarnings?.[oIdx] && (

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { QuizTroubleshootIssue } from '../lib/editorTroubleshoot';
 import { markR2CatalogJustUpdated, syncRecordToD1 } from '../lib/supabase';
+import { cfAiImage } from '../lib/cfDataApi';
 import { isAdminEmail, sendAdminEditNotification } from '../lib/admin';
 import { useAuth } from '../lib/auth';
 import { invalidateCache, loadSWR } from '../lib/cache';
@@ -1273,11 +1274,32 @@ export const CreateQuizPage: React.FC = () => {
 
   const [generatingListeningBatch, setGeneratingListeningBatch] = useState(false);
   const [listeningBatchProgress, setListeningBatchProgress] = useState<string | null>(null);
+  const [generatingPart1ImagesBatch, setGeneratingPart1ImagesBatch] = useState(false);
+  const [part1ImageBatchProgress, setPart1ImageBatchProgress] = useState<string | null>(null);
 
   const pendingListeningGroups = useMemo(
     () => findPendingListeningGroups(questions),
     [questions],
   );
+
+  const pendingPart1ImageTargets = useMemo(() => {
+    const targets: Array<{ tempId: string; qNum: number; optionIndices: number[] }> = [];
+    questions.forEach((qItem, qIdx) => {
+      if (!Array.isArray(qItem.option_image_prompts)) return;
+      const optionIndices: number[] = [];
+      for (let i = 0; i < qItem.options.length; i += 1) {
+        const promptText = (qItem.option_image_prompts[i] || '').trim();
+        const existingImg = (qItem.option_images?.[i] || '').trim();
+        if (promptText && !existingImg) {
+          optionIndices.push(i);
+        }
+      }
+      if (optionIndices.length > 0) {
+        targets.push({ tempId: qItem.tempId, qNum: qIdx + 1, optionIndices });
+      }
+    });
+    return targets;
+  }, [questions]);
 
   const handleUpdatePassageRange = (startIdx: number, endIdx: number, nextPassage: string) => {
     pushDiscreteUndoCheckpoint();
@@ -1286,6 +1308,54 @@ export const CreateQuizPage: React.FC = () => {
         idx >= startIdx && idx <= endIdx ? { ...item, passage: nextPassage } : item,
       ),
     );
+  };
+
+  const handleGenerateAllPart1Images = async () => {
+    if (generatingPart1ImagesBatch || pendingPart1ImageTargets.length === 0) return;
+    setError('');
+    setAiStatus('');
+    setGeneratingPart1ImagesBatch(true);
+    const totalImages = pendingPart1ImageTargets.reduce((s, t) => s + t.optionIndices.length, 0);
+    let completed = 0;
+    try {
+      pushDiscreteUndoCheckpoint();
+      for (const target of pendingPart1ImageTargets) {
+        const currentQ = questions.find((item) => item.tempId === target.tempId);
+        if (!currentQ) continue;
+        const workingImages: (string | null)[] = currentQ.options.map(
+          (_, i) => currentQ.option_images?.[i] ?? null,
+        );
+        for (const optIdx of target.optionIndices) {
+          const promptText = (currentQ.option_image_prompts?.[optIdx] || '').trim();
+          if (!promptText || workingImages[optIdx]?.trim()) continue;
+          completed += 1;
+          const letter = String.fromCharCode(65 + optIdx);
+          setPart1ImageBatchProgress(
+            `Đang vẽ tranh AI (${completed}/${totalImages}) — Câu ${target.qNum} (${letter})...`,
+          );
+          const res = await cfAiImage.generate({ prompt: promptText });
+          workingImages[optIdx] = res.url;
+          const snapshotImages = [...workingImages];
+          setQuestions((prev) =>
+            prev.map((qItem) =>
+              qItem.tempId === target.tempId ? { ...qItem, option_images: snapshotImages } : qItem,
+            ),
+          );
+        }
+      }
+      setAiStatus(
+        `Đã vẽ & gắn xong ${completed} tranh minh họa PET Part 1 bằng Workers AI!`,
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? `Lỗi khi vẽ hàng loạt tranh Part 1 (đã lưu ${completed}/${totalImages} tranh trước đó): ${err.message}`
+          : 'Không thể vẽ hàng loạt tranh Part 1 lúc này.',
+      );
+    } finally {
+      setGeneratingPart1ImagesBatch(false);
+      setPart1ImageBatchProgress(null);
+    }
   };
 
   const handleGenerateAllPendingListening = async (accent: 'en-US' | 'en-GB') => {
@@ -1805,6 +1875,10 @@ export const CreateQuizPage: React.FC = () => {
           generatingListeningBatch={generatingListeningBatch}
           listeningBatchProgress={listeningBatchProgress}
           onGenerateAllPendingListening={handleGenerateAllPendingListening}
+          pendingPart1ImageCount={pendingPart1ImageTargets.length}
+          generatingPart1ImagesBatch={generatingPart1ImagesBatch}
+          part1ImageBatchProgress={part1ImageBatchProgress}
+          onGenerateAllPart1Images={handleGenerateAllPart1Images}
         />
 
         {lintIssues !== null && (

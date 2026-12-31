@@ -10,8 +10,9 @@ import {
   getNormalizedCorrectIndices,
   getNormalizedMatchItems,
   getNormalizedShortAnswers,
+  getOptionImageUrl,
   getTrueFalseSubLabel,
-  hasSvgInQuestionOptions,
+  hasVisualInQuestionOptions,
   isDropdownMatchQuestion,
   isMcqQuestion,
   isMultiSelectQuestion,
@@ -21,6 +22,7 @@ import {
 import type { Question, Quiz } from '../../types/database';
 import { MathChemRenderer } from '../MathChemRenderer';
 import { OmrAnswerSheet } from '../OmrAnswerSheet';
+import { OptionVisualContent } from './OptionVisualContent';
 import { formatPassageScope, getPassageRangeAtIndex, isShortOrMediumPassage } from './quizUtils';
 
 function shouldCenterPrintOption(opt: string): boolean {
@@ -471,37 +473,54 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
                     {q.options.map((opt, optIdx) => renderTfOptionRow(opt, optIdx))}
                   </div>
                 ) : (() => {
-                  const optionsHaveSvg = hasSvgInQuestionOptions(q.options);
+                  const optionsHaveVisual = hasVisualInQuestionOptions(q);
+                  const useThreeColVisualGrid = optionsHaveVisual && q.options.length === 3;
                   const compactThreeCol =
                     q.options.length === 3 &&
                     q.options.every((opt) => opt.trim().length <= 28);
                   return (
                   <div
                     className={
-                      optionsHaveSvg
-                        ? 'grid grid-cols-3 gap-3 pl-2 print:break-inside-avoid'
+                      optionsHaveVisual
+                        ? `grid ${useThreeColVisualGrid ? 'grid-cols-3' : 'grid-cols-2'} gap-3 pl-2 print:break-inside-avoid`
                         : compactThreeCol
                           ? 'grid grid-cols-3 gap-x-4 gap-y-1 pl-4'
                           : 'grid grid-cols-2 gap-x-6 gap-y-1 pl-4'
                     }
                   >
-                    {q.options.map((opt, optIdx) => (
-                      <div
-                        key={optIdx}
-                        className={`cambridge-option ${
-                          optionsHaveSvg
-                            ? 'flex flex-col rounded-lg border border-black/30 p-2'
-                            : `flex gap-1.5 ${
-                                shouldCenterPrintOption(opt) ? 'items-center' : 'items-start'
-                              }`
-                        }`}
-                      >
-                        <strong className="shrink-0">{String.fromCharCode(65 + optIdx)}.</strong>
-                        <div className="min-w-0 flex-1">
-                          <MathChemRenderer content={opt} inline />
+                    {q.options.map((opt, optIdx) => {
+                      const optImgUrl = getOptionImageUrl(q, optIdx);
+                      if (optionsHaveVisual) {
+                        return (
+                          <div
+                            key={optIdx}
+                            className="cambridge-option flex flex-col gap-1.5 rounded-lg border border-black/30 p-2"
+                          >
+                            <strong className="shrink-0">{String.fromCharCode(65 + optIdx)}.</strong>
+                            <div className="flex w-full flex-1 items-center justify-center">
+                              <OptionVisualContent
+                                content={opt}
+                                imageUrl={optImgUrl}
+                                alt={`Lựa chọn ${String.fromCharCode(65 + optIdx)}`}
+                              />
+                            </div>
+                          </div>
+                        );
+                      }
+                      return (
+                        <div
+                          key={optIdx}
+                          className={`cambridge-option flex gap-1.5 ${
+                            shouldCenterPrintOption(opt) ? 'items-center' : 'items-start'
+                          }`}
+                        >
+                          <strong className="shrink-0">{String.fromCharCode(65 + optIdx)}.</strong>
+                          <div className="min-w-0 flex-1">
+                            <MathChemRenderer content={opt} inline />
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                   );
                 })()}

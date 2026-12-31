@@ -72,24 +72,33 @@ export function balanceMcqAnswerPositions(questions: DraftQuestion[]): {
     const optLen = q.options.length;
     const safeCorrectIdx =
       q.correct_index >= 0 && q.correct_index < optLen ? q.correct_index : 0;
-    const correctText = q.options[safeCorrectIdx] ?? '';
-    const distractors = q.options.filter((_, oIdx) => oIdx !== safeCorrectIdx);
 
-    // Xáo nhẹ các phương án nhiễu
-    for (let i = distractors.length - 1; i > 0; i--) {
+    // Hoán vị chỉ số 0..optLen-1 giữ đồng bộ options, option_images và option_image_prompts
+    const otherIndices = Array.from({ length: optLen }, (_, i) => i).filter(
+      (i) => i !== safeCorrectIdx,
+    );
+    for (let i = otherIndices.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
-      [distractors[i], distractors[j]] = [distractors[j], distractors[i]];
+      [otherIndices[i], otherIndices[j]] = [otherIndices[j], otherIndices[i]];
     }
 
-    const nextOptions: string[] = [];
+    const slotToOrigIdx: number[] = [];
     let dCursor = 0;
     for (let slot = 0; slot < optLen; slot++) {
       if (slot === targetIdx) {
-        nextOptions.push(correctText);
+        slotToOrigIdx.push(safeCorrectIdx);
       } else {
-        nextOptions.push(distractors[dCursor++] ?? '');
+        slotToOrigIdx.push(otherIndices[dCursor++] ?? slot);
       }
     }
+
+    const nextOptions = slotToOrigIdx.map((orig) => q.options[orig] ?? '');
+    const nextOptionImages = Array.isArray(q.option_images)
+      ? slotToOrigIdx.map((orig) => q.option_images?.[orig] ?? null)
+      : undefined;
+    const nextOptionImagePrompts = Array.isArray(q.option_image_prompts)
+      ? slotToOrigIdx.map((orig) => q.option_image_prompts?.[orig] ?? '')
+      : undefined;
 
     if (targetIdx < 4) {
       counts[targetIdx] += 1;
@@ -103,6 +112,8 @@ export function balanceMcqAnswerPositions(questions: DraftQuestion[]): {
     return {
       ...q,
       options: nextOptions,
+      ...(nextOptionImages ? { option_images: nextOptionImages } : {}),
+      ...(nextOptionImagePrompts ? { option_image_prompts: nextOptionImagePrompts } : {}),
       correct_index: targetIdx,
     };
   });

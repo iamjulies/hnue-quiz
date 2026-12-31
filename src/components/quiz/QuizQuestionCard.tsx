@@ -16,8 +16,9 @@ import {
   buildSharedDropdownChoices,
   formatPoints,
   formatShortAnswerKey,
+  getOptionImageUrl,
   getTrueFalseSubLabel,
-  hasSvgInQuestionOptions,
+  hasVisualInQuestionOptions,
   isTextShortAnswerQuestion,
   sanitizeShortAnswerInput,
   shouldLockOptionShuffle,
@@ -29,6 +30,7 @@ import { playTap } from '../../lib/sfx';
 import { CustomSelect } from '../CustomSelect';
 import { MathChemRenderer } from '../MathChemRenderer';
 import { QuestionImageViewer } from '../QuestionImageViewer';
+import { OptionVisualContent } from './OptionVisualContent';
 import {
   HIGHLIGHT_COLOR_OPTIONS,
   HighlightableContent,
@@ -739,13 +741,13 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
           )}
         </div>
       ) : (() => {
-        const optionsHaveSvg = hasSvgInQuestionOptions(activeQ.options);
+        const optionsHaveVisual = hasVisualInQuestionOptions(activeQ);
         const useThreeColGrid =
-          (optionsHaveSvg && activeQ.optionOrder.length === 3) ||
+          (optionsHaveVisual && activeQ.optionOrder.length === 3) ||
           (shouldLockOptionShuffle(activeQ) && activeQ.optionOrder.length === 3);
         const gridClassName = useThreeColGrid
           ? 'grid grid-cols-1 gap-3 sm:grid-cols-3'
-          : optionsHaveSvg
+          : optionsHaveVisual
             ? 'grid grid-cols-1 gap-3 sm:grid-cols-2'
             : 'space-y-3';
 
@@ -755,6 +757,7 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
             const isSelected = selectedOrig === origIdx;
             const isRight = origIdx === activeQ.correct_index;
             const isEliminated = eliminatedOrigIndices.includes(origIdx);
+            const optImgUrl = getOptionImageUrl(activeQ, origIdx);
 
             let cardStyle =
               'border-slate-200 bg-white hover:border-indigo-400 hover:bg-indigo-50/30 dark:border-slate-800 dark:bg-slate-950 dark:hover:border-indigo-500';
@@ -784,7 +787,7 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
                 ? 'bg-indigo-600 text-white shadow-[0_0_14px_rgba(99,102,241,0.65)] ring-2 ring-indigo-300/60 dark:ring-indigo-400/40 love:bg-pink-500 love:shadow-[0_0_14px_rgba(236,72,153,0.6)] love:ring-pink-300/60 guts:bg-rose-600 guts:shadow-[0_0_14px_rgba(244,63,94,0.65)] guts:ring-rose-400/45 sos:bg-sky-500 sos:shadow-[0_0_14px_rgba(56,189,248,0.65)] sos:ring-sky-300/50'
                 : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
 
-            if (optionsHaveSvg) {
+            if (optionsHaveVisual) {
               return (
                 <div key={dispIdx} className="relative flex flex-col">
                   <button
@@ -804,7 +807,11 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
                         isEliminated && !showInstantFeedback ? 'opacity-40 grayscale' : ''
                       }`}
                     >
-                      <MathChemRenderer content={activeQ.options[origIdx]} inline className="w-full" />
+                      <OptionVisualContent
+                        content={activeQ.options[origIdx]}
+                        imageUrl={optImgUrl}
+                        alt={`Lựa chọn ${String.fromCharCode(65 + dispIdx)}`}
+                      />
                     </div>
                   </button>
                   {!showInstantFeedback && onToggleEliminateOption && (

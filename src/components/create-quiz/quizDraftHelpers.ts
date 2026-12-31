@@ -509,6 +509,12 @@ export function serializeDraftQuestionForJson(q: DraftQuestion) {
     passage: q.passage?.trim() || '',
     content: q.content,
     options: q.options,
+    ...(Array.isArray(q.option_images) && q.option_images.some(Boolean)
+      ? { option_images: q.option_images }
+      : {}),
+    ...(Array.isArray(q.option_image_prompts) && q.option_image_prompts.some((p) => p?.trim())
+      ? { option_image_prompts: q.option_image_prompts }
+      : {}),
     ...(isTf ? { tf_answers: tfAnswers } : { correct_index: q.correct_index }),
     explanation: q.explanation,
     difficulty: q.difficulty,
@@ -786,10 +792,24 @@ export function parseStrictEditableQuestionsJson(
     const rawNeedsImage = Boolean(rawObj?.needs_image ?? rawObj?.needsImage ?? q.needs_image);
     const rawImageHint = rawObj?.image_hint ?? rawObj?.imageHint ?? q.image_hint;
     const trimmedHint = typeof rawImageHint === 'string' ? rawImageHint.trim() : '';
+    const optionImages = Array.isArray(q.option_images)
+      ? q.option_images
+      : Array.isArray(rawObj?.option_images)
+        ? rawObj.option_images.map((u) => (typeof u === 'string' && u.trim() ? u.trim() : null))
+        : undefined;
+    const optionImagePrompts = Array.isArray(q.option_image_prompts)
+      ? q.option_image_prompts
+      : Array.isArray(rawObj?.option_image_prompts)
+        ? rawObj.option_image_prompts.map((p) => String(p ?? '').trim())
+        : undefined;
     return {
       ...q,
       explanation: sanitizeAiExplanation(q.explanation),
       ...(typeof rawImage === 'string' && rawImage.trim() ? { image_url: rawImage.trim() } : {}),
+      ...(optionImages && optionImages.some(Boolean) ? { option_images: optionImages } : {}),
+      ...(optionImagePrompts && optionImagePrompts.some(Boolean)
+        ? { option_image_prompts: optionImagePrompts }
+        : {}),
       ...(rawNeedsImage ? { needs_image: true } : {}),
       ...(trimmedHint ? { image_hint: trimmedHint } : {}),
     };

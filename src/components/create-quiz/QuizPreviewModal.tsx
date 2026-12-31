@@ -7,14 +7,16 @@ import {
   getNormalizedMatchItems,
   getNormalizedShortAnswers,
   getNormalizedTrueFalseAnswers,
+  getOptionImageUrl,
   getTrueFalseSubLabel,
-  hasSvgInQuestionOptions,
+  hasVisualInQuestionOptions,
   orderQuestionsByPartAndShuffle,
   shouldLockOptionShuffle,
 } from '../../lib/scoring';
 import type { DraftQuestion } from '../../types/database';
 import { MathChemRenderer } from '../MathChemRenderer';
 import { QuestionImageViewer } from '../QuestionImageViewer';
+import { OptionVisualContent } from '../quiz/OptionVisualContent';
 
 interface QuizPreviewModalProps {
   open: boolean;
@@ -236,18 +238,19 @@ export const QuizPreviewModal: React.FC<QuizPreviewModalProps> = ({
               })}
             </div>
           ) : (() => {
-            const optionsHaveSvg = hasSvgInQuestionOptions(q.options);
+            const optionsHaveVisual = hasVisualInQuestionOptions(q);
             const useThreeColGrid =
-              (optionsHaveSvg && q.options.length === 3) ||
+              (optionsHaveVisual && q.options.length === 3) ||
               (shouldLockOptionShuffle(q) && q.options.length === 3);
             return (
               <div className={`grid grid-cols-1 gap-2 ${useThreeColGrid ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                 {q.options.map((opt, oIdx) => {
+                  const optImgUrl = getOptionImageUrl(q, oIdx);
                   const isCorrect = showAnswers && q.correct_index === oIdx;
                   const optCls = isCorrect
                     ? 'border-emerald-500 bg-emerald-50/70 font-semibold text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-100'
                     : 'border-slate-200 bg-slate-50/50 text-slate-700 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-200';
-                  if (optionsHaveSvg) {
+                  if (optionsHaveVisual) {
                     return (
                       <div
                         key={oIdx}
@@ -257,7 +260,11 @@ export const QuizPreviewModal: React.FC<QuizPreviewModalProps> = ({
                           <strong>{String.fromCharCode(65 + oIdx)}.</strong>
                         </div>
                         <div className="flex w-full flex-1 items-center justify-center">
-                          <MathChemRenderer content={opt} inline className="w-full" />
+                          <OptionVisualContent
+                            content={opt}
+                            imageUrl={optImgUrl}
+                            alt={`Lựa chọn ${String.fromCharCode(65 + oIdx)}`}
+                          />
                         </div>
                       </div>
                     );

@@ -753,6 +753,28 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
     const rawImageHint = obj.image_hint ?? obj.imageHint;
     const imageHint =
       typeof rawImageHint === 'string' && rawImageHint.trim() ? rawImageHint.trim() : undefined;
+    const rawOptionImagePrompts = Array.isArray(obj.option_image_prompts)
+      ? obj.option_image_prompts
+      : Array.isArray(obj.optionImagePrompts)
+        ? obj.optionImagePrompts
+        : null;
+    const optionImagePrompts = rawOptionImagePrompts
+      ? rawOptionImagePrompts.map((p) => stripCitationTags(String(p ?? '')).trim()).slice(0, options.length)
+      : undefined;
+    const hasNonEmptyOptionImagePrompts =
+      Array.isArray(optionImagePrompts) && optionImagePrompts.some((p) => p.length > 0);
+    const rawOptionImages = Array.isArray(obj.option_images)
+      ? obj.option_images
+      : Array.isArray(obj.optionImages)
+        ? obj.optionImages
+        : null;
+    const optionImages = rawOptionImages
+      ? rawOptionImages
+          .map((u) => (typeof u === 'string' && u.trim() ? u.trim() : null))
+          .slice(0, options.length)
+      : undefined;
+    const hasNonEmptyOptionImages =
+      Array.isArray(optionImages) && optionImages.some((u) => Boolean(u));
 
     return {
       tempId: `q-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
@@ -760,6 +782,8 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
       passage: typeof obj.passage === 'string' ? stripCitationTags(obj.passage).trim() : '',
       content: content || `Câu hỏi ${idx + 1}`,
       options,
+      ...(hasNonEmptyOptionImages ? { option_images: optionImages } : {}),
+      ...(hasNonEmptyOptionImagePrompts ? { option_image_prompts: optionImagePrompts } : {}),
       correct_index: questionType === 'multi_select' ? (correctIndices?.[0] ?? 0) : correctIdx,
       ...(correctIndices ? { correct_indices: correctIndices } : {}),
       ...(tfAnswers ? { tf_answers: tfAnswers } : {}),
@@ -788,6 +812,10 @@ const GEMINI_RESPONSE_SCHEMA = {
           passage: { type: 'STRING' },
           content: { type: 'STRING' },
           options: {
+            type: 'ARRAY',
+            items: { type: 'STRING' },
+          },
+          option_image_prompts: {
             type: 'ARRAY',
             items: { type: 'STRING' },
           },

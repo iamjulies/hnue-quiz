@@ -196,6 +196,8 @@ export interface Question {
   passage?: string;
   content: string;
   options: string[];
+  option_images?: (string | null)[] | null;
+  option_image_prompts?: string[] | null;
   correct_index: number;
   correct_indices?: number[] | null;
   tf_answers?: TrueFalseBooleanTuple | boolean[] | null;
@@ -214,6 +216,8 @@ export interface DraftQuestion {
   passage?: string;
   content: string;
   options: string[];
+  option_images?: (string | null)[];
+  option_image_prompts?: string[];
   correct_index: number;
   correct_indices?: number[];
   tf_answers?: TrueFalseBooleanTuple;

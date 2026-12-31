@@ -274,21 +274,47 @@ export function hasSvgInQuestionOptions(options?: ReadonlyArray<string> | null):
   return options.some((opt) => hasSvgMarkup(opt));
 }
 
+export function hasOptionImages(optionImages?: ReadonlyArray<string | null> | null): boolean {
+  if (!Array.isArray(optionImages) || optionImages.length === 0) return false;
+  return optionImages.some((url) => typeof url === 'string' && url.trim().length > 0);
+}
+
+export function getOptionImageUrl(
+  question?: { option_images?: ReadonlyArray<string | null> | null } | null,
+  origIdx?: number,
+): string | null {
+  if (!question || !Array.isArray(question.option_images) || origIdx === undefined) return null;
+  const raw = question.option_images[origIdx];
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return trimmed ? trimmed : null;
+}
+
+export function hasVisualInQuestionOptions(question?: {
+  options?: ReadonlyArray<string> | null;
+  option_images?: ReadonlyArray<string | null> | null;
+} | null): boolean {
+  if (!question) return false;
+  return hasOptionImages(question.option_images) || hasSvgInQuestionOptions(question.options);
+}
+
 const FIXED_LETTER_OPTION_RE =
   /^(?:(?:picture|image|photo|drawing|figure|diagram|option|panel|tranh|hình|ảnh|khung)\s+)?[A-D](?:[.)])?$/i;
 
 /**
  * Locks option shuffling when a question uses a single shared A/B/C(/D) illustration
  * in `content` or `passage` paired with letter-based option labels (so Option A stays Picture A).
- * Returns false when each option contains its own individual `<svg>`.
+ * Returns false when each option contains its own individual `<svg>` or `option_images`.
  */
 export function shouldLockOptionShuffle(question: {
   content?: string | null;
   passage?: string | null;
   options?: ReadonlyArray<string> | null;
+  option_images?: ReadonlyArray<string | null> | null;
 }): boolean {
   const opts = Array.isArray(question.options) ? question.options : [];
   if (opts.length === 0) return false;
+  if (hasOptionImages(question.option_images)) return false;
   if (hasSvgInQuestionOptions(opts)) return false;
   if (opts.every((opt) => FIXED_LETTER_OPTION_RE.test(opt.trim()))) {
     return true;

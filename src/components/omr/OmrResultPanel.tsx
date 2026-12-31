@@ -25,8 +25,9 @@ import {
   getNormalizedMatchItems,
   getNormalizedShortAnswers,
   getNormalizedTrueFalseAnswers,
+  getOptionImageUrl,
   getTrueFalseSubLabel,
-  hasSvgInQuestionOptions,
+  hasVisualInQuestionOptions,
   isDropdownMatchQuestion,
   isMultiSelectQuestion,
   isShortAnswerQuestion,
@@ -38,6 +39,7 @@ import {
 import type { Question, Quiz, TrueFalseSelectionTuple } from '../../types/database';
 import { GuestNoticeBanner } from '../GuestNoticeBanner';
 import { MathChemRenderer } from '../MathChemRenderer';
+import { OptionVisualContent } from '../quiz/OptionVisualContent';
 import {
   formatPassageScope,
   formatTfSelectionBadge,
@@ -787,13 +789,14 @@ export const OmrResultPanel: React.FC<OmrResultPanelProps> = ({
                   </div>
                 </div>
               ) : (() => {
-                const optionsHaveSvg = hasSvgInQuestionOptions(q.options);
+                const optionsHaveVisual = hasVisualInQuestionOptions(q);
                 const useThreeColGrid =
-                  (optionsHaveSvg && q.options.length === 3) ||
+                  (optionsHaveVisual && q.options.length === 3) ||
                   (shouldLockOptionShuffle(q) && q.options.length === 3);
                 return (
                 <div className={`grid grid-cols-1 gap-2 ${useThreeColGrid ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                   {q.options.map((opt, optIdx) => {
+                    const optImgUrl = getOptionImageUrl(q, optIdx);
                     const isRightOpt = optIdx === q.correct_index;
                     const isPicked = optIdx === picked;
                     let cls =
@@ -806,7 +809,7 @@ export const OmrResultPanel: React.FC<OmrResultPanelProps> = ({
                         'border-rose-500 bg-rose-50 text-rose-950 dark:bg-rose-950/40 dark:text-rose-100';
                     }
 
-                    if (optionsHaveSvg) {
+                    if (optionsHaveVisual) {
                       return (
                         <div
                           key={optIdx}
@@ -816,7 +819,11 @@ export const OmrResultPanel: React.FC<OmrResultPanelProps> = ({
                             <strong>{String.fromCharCode(65 + optIdx)}.</strong>
                           </div>
                           <div className="flex w-full flex-1 items-center justify-center">
-                            <MathChemRenderer content={opt} inline className="w-full" />
+                            <OptionVisualContent
+                              content={opt}
+                              imageUrl={optImgUrl}
+                              alt={`Lựa chọn ${String.fromCharCode(65 + optIdx)}`}
+                            />
                           </div>
                         </div>
                       );

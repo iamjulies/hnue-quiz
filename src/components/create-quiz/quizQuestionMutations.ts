@@ -43,6 +43,8 @@ export function cloneDuplicatedQuestion(
     ...src,
     tempId: newTempId,
     options: [...src.options],
+    option_images: src.option_images ? [...src.option_images] : undefined,
+    option_image_prompts: src.option_image_prompts ? [...src.option_image_prompts] : undefined,
     correct_indices: src.correct_indices ? [...src.correct_indices] : undefined,
     tf_answers: src.tf_answers ? [...src.tf_answers] : undefined,
     short_answers: src.short_answers ? [...src.short_answers] : undefined,

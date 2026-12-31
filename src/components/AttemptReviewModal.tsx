@@ -31,8 +31,9 @@ import {
   getNormalizedMatchItems,
   getNormalizedShortAnswers,
   getNormalizedTrueFalseAnswers,
+  getOptionImageUrl,
   getTrueFalseSubLabel,
-  hasSvgInQuestionOptions,
+  hasVisualInQuestionOptions,
   isEducationPsychCourseContext,
   isMatrixTheoryCourseContext,
   isThptCourseContext,
@@ -44,6 +45,7 @@ import {
 } from '../lib/scoring';
 import type { Attempt, AttemptAnswer, Question } from '../types/database';
 import { MathChemRenderer } from './MathChemRenderer';
+import { OptionVisualContent } from './quiz/OptionVisualContent';
 import { QuizDifficultyBadge } from './QuizDifficultyBadge';
 import { printWithKatexReady, sanitizeFileTitle } from '../lib/print';
 import { PrintableResultSheet, type PrintableResultItem } from './quiz/PrintableResultSheet';
@@ -1028,13 +1030,14 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                             })}
                           </div>
                         ) : (() => {
-                          const optionsHaveSvg = hasSvgInQuestionOptions(question.options);
+                          const optionsHaveVisual = hasVisualInQuestionOptions(question);
                           const useThreeColGrid =
-                            (optionsHaveSvg && question.options.length === 3) ||
+                            (optionsHaveVisual && question.options.length === 3) ||
                             (shouldLockOptionShuffle(question) && question.options.length === 3);
                           return (
                           <div className={`grid grid-cols-1 gap-2 ${useThreeColGrid ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                             {question.options.map((opt, optIdx) => {
+                              const optImgUrl = getOptionImageUrl(question, optIdx);
                               const isRightOpt = optIdx === question.correct_index;
                               const isPicked = selectedIndex !== null && optIdx === selectedIndex;
 
@@ -1053,13 +1056,17 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                                   key={optIdx}
                                   className={`flex flex-col justify-between gap-1.5 rounded-xl border p-3.5 text-sm leading-relaxed ${cardCls}`}
                                 >
-                                  {optionsHaveSvg ? (
+                                  {optionsHaveVisual ? (
                                     <>
                                       <div>
                                         <strong>{String.fromCharCode(65 + optIdx)}.</strong>
                                       </div>
                                       <div className="flex w-full flex-1 items-center justify-center">
-                                        <MathChemRenderer content={opt} inline className="w-full" />
+                                        <OptionVisualContent
+                                          content={opt}
+                                          imageUrl={optImgUrl}
+                                          alt={`Lựa chọn ${String.fromCharCode(65 + optIdx)}`}
+                                        />
                                       </div>
                                     </>
                                   ) : (

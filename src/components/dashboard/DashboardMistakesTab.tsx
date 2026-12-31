@@ -14,13 +14,15 @@ import type { WrongQuestionItem } from '../../lib/wrongBank';
 import {
   formatShortAnswerKey,
   getNormalizedTrueFalseAnswers,
+  getOptionImageUrl,
   getTrueFalseSubLabel,
-  hasSvgInQuestionOptions,
+  hasVisualInQuestionOptions,
   isShortAnswerQuestion,
   isTrueFalseQuestion,
   shouldLockOptionShuffle,
 } from '../../lib/scoring';
 import { MathChemRenderer } from '../MathChemRenderer';
+import { OptionVisualContent } from '../quiz/OptionVisualContent';
 import { WrongBankPractice } from '../WrongBankPractice';
 import { CustomSelect } from '../CustomSelect';
 import { SearchableCombobox } from '../SearchableCombobox';
@@ -381,13 +383,14 @@ export const DashboardMistakesTab: React.FC<DashboardMistakesTabProps> = ({
                     )}
                   </div>
                 ) : (() => {
-                  const optionsHaveSvg = hasSvgInQuestionOptions(question.options);
+                  const optionsHaveVisual = hasVisualInQuestionOptions(question);
                   const useThreeColGrid =
-                    (optionsHaveSvg && question.options.length === 3) ||
+                    (optionsHaveVisual && question.options.length === 3) ||
                     (shouldLockOptionShuffle(question) && question.options.length === 3);
                   return (
                   <div className={`grid grid-cols-1 gap-2 ${useThreeColGrid ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                     {question.options.map((opt, idx) => {
+                      const optImgUrl = getOptionImageUrl(question, idx);
                       const isRevealed = picked !== undefined;
                       const isCorrect = idx === question.correct_index;
                       const isPicked = idx === picked;
@@ -400,7 +403,7 @@ export const DashboardMistakesTab: React.FC<DashboardMistakesTabProps> = ({
                           cls = 'border-rose-500 bg-rose-50 dark:bg-rose-950/40';
                         }
                       }
-                      if (optionsHaveSvg) {
+                      if (optionsHaveVisual) {
                         return (
                           <button
                             key={idx}
@@ -412,7 +415,11 @@ export const DashboardMistakesTab: React.FC<DashboardMistakesTabProps> = ({
                               <strong>{String.fromCharCode(65 + idx)}.</strong>
                             </div>
                             <div className="flex w-full flex-1 items-center justify-center">
-                              <MathChemRenderer content={opt} inline className="w-full" />
+                              <OptionVisualContent
+                                content={opt}
+                                imageUrl={optImgUrl}
+                                alt={`Lựa chọn ${String.fromCharCode(65 + idx)}`}
+                              />
                             </div>
                           </button>
                         );

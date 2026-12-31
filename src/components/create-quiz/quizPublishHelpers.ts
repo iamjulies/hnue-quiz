@@ -104,11 +104,30 @@ export function prepareQuestionRowsForSave(questions: DraftQuestion[]): Prepared
       throw new Error(`Câu ${idx + 1} (Chọn nhiều): vui lòng chọn ít nhất 1 đáp án đúng.`);
     }
 
+    const cleanOptionImages =
+      !isTf && !isMulti && Array.isArray(q.option_images)
+        ? cleanOpts.map((_, oi) => {
+            const rawUrl = q.option_images?.[oi];
+            if (typeof rawUrl !== 'string') return null;
+            const trimmed = rawUrl.trim();
+            return trimmed && !/^data:image\//i.test(trimmed) ? trimmed : null;
+          })
+        : null;
+    const hasCleanOptionImages = Boolean(cleanOptionImages?.some(Boolean));
+
+    const cleanOptionImagePrompts =
+      !isTf && !isMulti && Array.isArray(q.option_image_prompts)
+        ? cleanOpts.map((_, oi) => String(q.option_image_prompts?.[oi] ?? '').trim().normalize('NFC'))
+        : null;
+    const hasCleanOptionImagePrompts = Boolean(cleanOptionImagePrompts?.some(Boolean));
+
     return {
       question_type: isTf ? 'true_false' : isMulti ? 'multi_select' : 'mcq',
       passage: (q.passage?.trim() || '').normalize('NFC'),
       content: (q.content.trim() || `Câu hỏi ${idx + 1}`).normalize('NFC'),
       options: cleanOpts,
+      option_images: hasCleanOptionImages ? cleanOptionImages : null,
+      option_image_prompts: hasCleanOptionImagePrompts ? cleanOptionImagePrompts : null,
       correct_index: isTf ? 0 : isMulti ? (cleanCorrectIndices?.[0] ?? 0) : q.correct_index,
       correct_indices: isMulti ? cleanCorrectIndices : null,
       tf_answers: isTf
@@ -257,10 +276,13 @@ export async function persistQuizWithQuestions(params: {
       newlyCreatedQuizId = created.id;
     }
 
-    const rows = preparedQuestionRows.map((row) => ({
-      quiz_id: savedQuizId!,
-      ...row,
-    }));
+    const rows = preparedQuestionRows.map((row) => {
+      const { option_images: _oi, option_image_prompts: _oip, ...supaSafeRow } = row;
+      return {
+        quiz_id: savedQuizId!,
+        ...supaSafeRow,
+      };
+    });
 
     const retainedIds = new Set<string>();
     const rowsToUpdate: Array<Record<string, unknown>> = [];

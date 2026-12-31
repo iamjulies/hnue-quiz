@@ -7,6 +7,8 @@ import {
   getNormalizedMatchItems,
   getNormalizedShortAnswers,
   getNormalizedTrueFalseAnswers,
+  hasOptionImages,
+  hasSvgInQuestionOptions,
   TRUE_FALSE_MAX_SUB_ITEMS,
   TRUE_FALSE_MIN_SUB_ITEMS,
 } from '../../lib/scoring';
@@ -128,20 +130,36 @@ export function mapQuestionRowsToDraft(rows: Question[]): DraftQuestion[] {
         image_url: item.image_url || null,
       };
     }
-    const minOpts = isTf ? TRUE_FALSE_MIN_SUB_ITEMS : 4;
+    const keepThreeMcq =
+      !isTf &&
+      opts.length === 3 &&
+      (hasSvgInQuestionOptions(opts) ||
+        hasOptionImages(item.option_images) ||
+        (Array.isArray(item.option_image_prompts) && item.option_image_prompts.length === 3) ||
+        /```audio\b/i.test(item.passage || ''));
+    const minOpts = isTf ? TRUE_FALSE_MIN_SUB_ITEMS : keepThreeMcq ? 3 : 4;
     while (opts.length < minOpts) opts.push('');
+    const finalOpts = isTf
+      ? opts.slice(0, TRUE_FALSE_MAX_SUB_ITEMS)
+      : opts.slice(0, Math.max(minOpts, Math.min(6, opts.length)));
     return {
       tempId: item.id,
       question_type: isTf ? 'true_false' : 'mcq',
       passage: item.passage || '',
       content: item.content,
-      options: isTf ? opts.slice(0, TRUE_FALSE_MAX_SUB_ITEMS) : opts.slice(0, 4),
+      options: finalOpts,
+      ...(Array.isArray(item.option_images) && item.option_images.some(Boolean)
+        ? { option_images: item.option_images.slice(0, finalOpts.length) }
+        : {}),
+      ...(Array.isArray(item.option_image_prompts) && item.option_image_prompts.some((p) => p?.trim())
+        ? { option_image_prompts: item.option_image_prompts.slice(0, finalOpts.length) }
+        : {}),
       correct_index: item.correct_index,
       ...(isTf
         ? {
             tf_answers: getNormalizedTrueFalseAnswers({
               tf_answers: item.tf_answers,
-              options: opts.slice(0, TRUE_FALSE_MAX_SUB_ITEMS),
+              options: finalOpts,
             }),
           }
         : {}),
