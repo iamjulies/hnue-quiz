@@ -11,6 +11,7 @@ import {
   getNormalizedMatchItems,
   getNormalizedShortAnswers,
   getTrueFalseSubLabel,
+  hasSvgInQuestionOptions,
   isDropdownMatchQuestion,
   isMcqQuestion,
   isMultiSelectQuestion,
@@ -469,13 +470,30 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
                   <div className="mt-1.5 space-y-1.5 pl-4 text-[10.5pt]">
                     {q.options.map((opt, optIdx) => renderTfOptionRow(opt, optIdx))}
                   </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-x-6 gap-y-1 pl-4">
+                ) : (() => {
+                  const optionsHaveSvg = hasSvgInQuestionOptions(q.options);
+                  const compactThreeCol =
+                    q.options.length === 3 &&
+                    q.options.every((opt) => opt.trim().length <= 28);
+                  return (
+                  <div
+                    className={
+                      optionsHaveSvg
+                        ? 'grid grid-cols-3 gap-3 pl-2 print:break-inside-avoid'
+                        : compactThreeCol
+                          ? 'grid grid-cols-3 gap-x-4 gap-y-1 pl-4'
+                          : 'grid grid-cols-2 gap-x-6 gap-y-1 pl-4'
+                    }
+                  >
                     {q.options.map((opt, optIdx) => (
                       <div
                         key={optIdx}
-                        className={`cambridge-option flex gap-1.5 ${
-                          shouldCenterPrintOption(opt) ? 'items-center' : 'items-start'
+                        className={`cambridge-option ${
+                          optionsHaveSvg
+                            ? 'flex flex-col rounded-lg border border-black/30 p-2'
+                            : `flex gap-1.5 ${
+                                shouldCenterPrintOption(opt) ? 'items-center' : 'items-start'
+                              }`
                         }`}
                       >
                         <strong className="shrink-0">{String.fromCharCode(65 + optIdx)}.</strong>
@@ -485,7 +503,8 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
                       </div>
                     ))}
                   </div>
-                )}
+                  );
+                })()}
               </div>
             );
 

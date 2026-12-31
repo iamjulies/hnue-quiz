@@ -16,10 +16,12 @@ const ALLOWED_SVG_TAGS = new Set([
   'defs',
   'marker',
   'lineargradient',
+  'radialgradient',
   'stop',
+  'clippath',
 ]);
 
-export function sanitizeSvgMarkup(rawSvg: string): string | null {
+export function sanitizeSvgMarkup(rawSvg: string, opts?: { compact?: boolean }): string | null {
   const trimmed = rawSvg
     .trim()
     .replace(/\[([^\]\s]+)\]\((https?:\/\/[^)\s]+)\)/g, '$2');
@@ -59,12 +61,17 @@ export function sanitizeSvgMarkup(rawSvg: string): string | null {
           continue;
         }
 
-        if (/javascript:|data:text\/html|https?:\/\//i.test(val)) {
+        if (/javascript:|vbscript:|data:text\/html|data:image|https?:\/\//i.test(val)) {
           el.removeAttribute(attr.name);
           continue;
         }
 
-        if (name === 'style' && /expression\s*\(/i.test(val)) {
+        if (
+          name === 'style' &&
+          (/expression\s*\(/i.test(val) ||
+            /@import/i.test(val) ||
+            (/url\s*\(/i.test(val) && !/^.*url\(\s*#[\w-]+\s*\)/i.test(val)))
+        ) {
           el.removeAttribute(attr.name);
           continue;
         }
@@ -95,7 +102,12 @@ export function sanitizeSvgMarkup(rawSvg: string): string | null {
 
     root.removeAttribute('width');
     root.removeAttribute('height');
-    root.setAttribute('class', 'mx-auto block h-auto max-h-80 max-w-full');
+    root.setAttribute(
+      'class',
+      opts?.compact
+        ? 'mx-auto block h-auto max-h-40 w-full max-w-full'
+        : 'mx-auto block h-auto max-h-80 max-w-full',
+    );
 
     return new XMLSerializer().serializeToString(root);
   } catch {
@@ -103,8 +115,11 @@ export function sanitizeSvgMarkup(rawSvg: string): string | null {
   }
 }
 
-export const SanitizedSvgBlock: React.FC<{ svg: string }> = ({ svg }) => {
-  const sanitized = useMemo(() => sanitizeSvgMarkup(svg), [svg]);
+export const SanitizedSvgBlock: React.FC<{ svg: string; compact?: boolean }> = ({
+  svg,
+  compact = false,
+}) => {
+  const sanitized = useMemo(() => sanitizeSvgMarkup(svg, { compact }), [svg, compact]);
 
   if (!sanitized) {
     return (
@@ -116,7 +131,11 @@ export const SanitizedSvgBlock: React.FC<{ svg: string }> = ({ svg }) => {
 
   return (
     <div
-      className="my-3 overflow-x-auto rounded-xl border border-slate-200 bg-white p-3 text-slate-900 shadow-xs dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-100 print:border-slate-300 print:bg-white print:text-slate-900 print:shadow-none"
+      className={
+        compact
+          ? 'mt-1.5 w-full overflow-x-auto rounded-lg border border-slate-200/80 bg-white/95 p-2 text-slate-900 dark:border-slate-700/80 dark:bg-slate-900/95 dark:text-slate-100 print:border-slate-400 print:bg-white print:p-1.5 print:text-slate-900'
+          : 'my-3 overflow-x-auto rounded-xl border border-slate-200 bg-white p-3 text-slate-900 shadow-xs dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-100 print:border-slate-300 print:bg-white print:text-slate-900 print:shadow-none'
+      }
       dangerouslySetInnerHTML={{ __html: sanitized }}
     />
   );

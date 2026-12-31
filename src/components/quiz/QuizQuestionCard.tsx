@@ -17,8 +17,10 @@ import {
   formatPoints,
   formatShortAnswerKey,
   getTrueFalseSubLabel,
+  hasSvgInQuestionOptions,
   isTextShortAnswerQuestion,
   sanitizeShortAnswerInput,
+  shouldLockOptionShuffle,
   type QuestionEvaluationResult,
   type SessionScoreSummary,
 } from '../../lib/scoring';
@@ -736,8 +738,14 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
             </div>
           )}
         </div>
-      ) : (
-        <div className="space-y-3">
+      ) : (() => {
+        const optionsHaveSvg = hasSvgInQuestionOptions(activeQ.options);
+        const useThreeColGrid =
+          optionsHaveSvg ||
+          (shouldLockOptionShuffle(activeQ) && activeQ.optionOrder.length === 3);
+
+        return (
+        <div className={useThreeColGrid ? 'grid gap-3 sm:grid-cols-3' : 'space-y-3'}>
           {activeQ.optionOrder.map((origIdx, dispIdx) => {
             const isSelected = selectedOrig === origIdx;
             const isRight = origIdx === activeQ.correct_index;
@@ -770,6 +778,51 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
               : isSelected
                 ? 'bg-indigo-600 text-white shadow-[0_0_14px_rgba(99,102,241,0.65)] ring-2 ring-indigo-300/60 dark:ring-indigo-400/40 love:bg-pink-500 love:shadow-[0_0_14px_rgba(236,72,153,0.6)] love:ring-pink-300/60 guts:bg-rose-600 guts:shadow-[0_0_14px_rgba(244,63,94,0.65)] guts:ring-rose-400/45 sos:bg-sky-500 sos:shadow-[0_0_14px_rgba(56,189,248,0.65)] sos:ring-sky-300/50'
                 : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
+
+            if (optionsHaveSvg) {
+              return (
+                <div key={dispIdx} className="relative flex flex-col">
+                  <button
+                    type="button"
+                    onClick={() => onSelectOption(activeQ.id, origIdx)}
+                    className={`cambridge-option hnue-option-btn flex h-full w-full flex-col gap-2 rounded-2xl border p-3 text-left text-sm ${cardStyle}`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold transition-all duration-200 ${letterBadgeCls}`}
+                      >
+                        {String.fromCharCode(65 + dispIdx)}
+                      </span>
+                    </div>
+                    <div
+                      className={`w-full flex-1 ${
+                        isEliminated && !showInstantFeedback ? 'opacity-40 grayscale' : ''
+                      }`}
+                    >
+                      <MathChemRenderer content={activeQ.options[origIdx]} inline />
+                    </div>
+                  </button>
+                  {!showInstantFeedback && onToggleEliminateOption && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleEliminateOption(activeQ.id, origIdx);
+                      }}
+                      aria-pressed={isEliminated}
+                      title={isEliminated ? 'Bỏ gạch phương án' : 'Gạch bỏ phương án loại trừ'}
+                      className={`absolute top-2.5 right-2.5 flex h-7 w-7 items-center justify-center rounded-lg border transition ${
+                        isEliminated
+                          ? 'border-rose-300 bg-rose-50 text-rose-600 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300'
+                          : 'border-slate-200 bg-white/90 text-slate-400 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-600 dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-400'
+                      }`}
+                    >
+                      <Strikethrough className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              );
+            }
 
             return (
               <div key={dispIdx} className="flex items-stretch gap-2">
@@ -810,7 +863,8 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
             );
           })}
         </div>
-      )}
+        );
+      })()}
 
       {showInstantFeedback && activeQ.explanation && (
         <div className="cambridge-explanation mt-5 rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4 text-sm leading-relaxed text-slate-800 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-slate-200">

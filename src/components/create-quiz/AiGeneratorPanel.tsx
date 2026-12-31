@@ -1323,12 +1323,13 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                           {
                             id: 'pet_listening',
                             filterGroup: 'pet_listening' as const,
-                            label: '🎧 PET Listening (18c)',
+                            label: '🎧 PET Listening (25c)',
                             active:
+                              Number(englishParts.pet_listening_part1) === 7 &&
                               Number(englishParts.pet_listening_part2) === 6 &&
                               Number(englishParts.pet_listening_part3) === 6 &&
                               Number(englishParts.pet_listening_part4) === 6 &&
-                              activeEnglishPartsCount === 3,
+                              activeEnglishPartsCount === 4,
                           },
                           {
                             id: 'vstep_listening',

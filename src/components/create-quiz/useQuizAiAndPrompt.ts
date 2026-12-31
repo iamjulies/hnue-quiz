@@ -289,7 +289,7 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
       setTimeLimit(25);
     } else if (presetId === 'pet_listening') {
       setEnglishParts({ ...DEFAULT_PET_LISTENING_PARTS });
-      setTimeLimit(25);
+      setTimeLimit(30);
     } else if (presetId === 'vstep_listening') {
       setEnglishParts({ ...DEFAULT_VSTEP_LISTENING_PARTS });
       setTimeLimit(30);

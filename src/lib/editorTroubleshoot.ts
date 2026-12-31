@@ -276,9 +276,9 @@ export function inspectLatexText(raw: string): LatexFinding[] {
   const findings: LatexFinding[] = [];
   const lineIndex = buildLineIndex(raw);
 
-  // Build masked code ranges (fenced code blocks & inline code) so we ignore code samples
+  // Build masked code & raw SVG ranges so we ignore code samples and SVG illustrations (e.g. $15 price tags)
   const codeMask = new Uint8Array(raw.length);
-  const codeRegex = /(```[\s\S]*?```|`[^`\n]+`)/g;
+  const codeRegex = /(```[\s\S]*?```|<svg\b[\s\S]*?<\/svg>|`[^`\n]+`)/gi;
   let cm: RegExpExecArray | null;
   while ((cm = codeRegex.exec(raw)) !== null) {
     for (let k = cm.index; k < cm.index + cm[0].length; k += 1) {

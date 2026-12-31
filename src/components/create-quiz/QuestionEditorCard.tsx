@@ -28,6 +28,7 @@ import {
   getNormalizedCorrectIndices,
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
+  hasSvgMarkup,
   TRUE_FALSE_MAX_SUB_ITEMS,
   TRUE_FALSE_MIN_SUB_ITEMS,
 } from '../../lib/scoring';
@@ -97,7 +98,7 @@ type FocusedField =
   | { kind: 'passage'; el: HTMLTextAreaElement }
   | { kind: 'content'; el: HTMLTextAreaElement }
   | { kind: 'explanation'; el: HTMLTextAreaElement }
-  | { kind: 'option'; index: number; el: HTMLInputElement }
+  | { kind: 'option'; index: number; el: HTMLInputElement | HTMLTextAreaElement }
   | { kind: 'short'; index: number; el: HTMLInputElement };
 
 export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
@@ -899,15 +900,44 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
           <textarea
             ref={contentTextareaRef}
             data-field="content"
-            rows={2}
+            rows={hasSvgMarkup(q.content) ? 6 : 2}
             value={q.content}
             onFocus={(e) => handleFieldFocus({ kind: 'content', el: e.currentTarget })}
             onBlur={handleFieldBlur}
             onPaste={handleContentPaste}
             onChange={(e) => onUpdateQuestion(qIdx, { content: e.target.value })}
             placeholder="Nội dung câu hỏi (VD: Cho $\ce{H2SO4}$ tác dụng với... hoặc Ctrl+V dán ảnh trực tiếp)"
-            className="w-full rounded-xl border border-slate-300 bg-slate-50 p-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+            className={`w-full rounded-xl border border-slate-300 bg-slate-50 p-2.5 text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950 ${
+              hasSvgMarkup(q.content) ? 'font-mono text-xs' : 'text-sm'
+            }`}
           />
+
+          {hasSvgMarkup(q.content) && (
+            <div className="space-y-2 rounded-xl border border-teal-200/80 bg-teal-50/40 p-3 dark:border-teal-800/60 dark:bg-teal-950/20">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-teal-800 dark:text-teal-200">
+                  Xem nhanh hình SVG trong nội dung câu hỏi
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const stripped = q.content
+                      .replace(/```svg\b[\s\S]*?```/gi, '')
+                      .replace(/<svg\b[\s\S]*?<\/svg>/gi, '')
+                      .trim();
+                    onUpdateQuestion(qIdx, { content: stripped });
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-900/50 dark:bg-slate-900 dark:text-rose-300"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Gỡ SVG khỏi nội dung
+                </button>
+              </div>
+              <div className="rounded-lg bg-white/80 p-2 dark:bg-slate-950/60">
+                <MathChemRenderer content={q.content} />
+              </div>
+            </div>
+          )}
 
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -940,6 +970,22 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                   </>
                 )}
               </button>
+              {!hasSvgMarkup(q.content) && !isTf && !isShort && !isDropdown && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const tpl =
+                      '```svg\n<svg viewBox="0 0 660 190" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">\n  <rect x="10" y="28" width="200" height="148" rx="10"/>\n  <text x="110" y="20" text-anchor="middle" fill="currentColor" stroke="none" font-size="14" font-weight="bold">A</text>\n  <rect x="230" y="28" width="200" height="148" rx="10"/>\n  <text x="330" y="20" text-anchor="middle" fill="currentColor" stroke="none" font-size="14" font-weight="bold">B</text>\n  <rect x="450" y="28" width="200" height="148" rx="10"/>\n  <text x="550" y="20" text-anchor="middle" fill="currentColor" stroke="none" font-size="14" font-weight="bold">C</text>\n</svg>\n```';
+                    const nextContent = q.content.trim()
+                      ? `${q.content.trim()}\n\n${tpl}`
+                      : tpl;
+                    onUpdateQuestion(qIdx, { content: nextContent });
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50/70 px-2.5 py-1.5 text-xs font-semibold text-teal-800 transition hover:bg-teal-100 dark:border-teal-800/60 dark:bg-teal-950/40 dark:text-teal-200"
+                >
+                  + Chèn khung SVG A | B | C
+                </button>
+              )}
               <span
                 title="Hỗ trợ Ctrl+V dán ảnh trực tiếp vào ô nội dung (tự nén WebP ≤ 1200px)"
                 className="cursor-help text-[11px] text-slate-400 dark:text-slate-500"
@@ -1359,37 +1405,59 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                 )}
               </div>
               <div className="grid gap-2.5 sm:grid-cols-2">
-                {q.options.map((opt, oIdx) => (
-                  <div key={oIdx} className="space-y-1">
-                    <div className="flex items-center gap-2">
+                {q.options.map((opt, oIdx) => {
+                  const optIsSvg = hasSvgMarkup(opt) || opt.includes('\n');
+                  return (
+                  <div key={oIdx} className={`space-y-1.5 ${optIsSvg ? 'sm:col-span-2 rounded-xl border border-slate-200/80 bg-white/70 p-2.5 dark:border-slate-800 dark:bg-slate-900/60' : ''}`}>
+                    <div className={`flex gap-2 ${optIsSvg ? 'items-start' : 'items-center'}`}>
                       <input
                         type="radio"
                         name={`correct-${q.tempId}`}
                         checked={q.correct_index === oIdx}
                         onChange={() => onUpdateQuestion(qIdx, { correct_index: oIdx })}
                         title="Đánh dấu là đáp án đúng"
-                        className="h-4 w-4 text-emerald-600"
+                        className={`h-4 w-4 text-emerald-600 ${optIsSvg ? 'mt-1.5' : ''}`}
                       />
-                      <span className="text-xs font-bold text-slate-500">
+                      <span className={`text-xs font-bold text-slate-500 ${optIsSvg ? 'mt-1' : ''}`}>
                         {String.fromCharCode(65 + oIdx)}.
                       </span>
-                      <input
-                        type="text"
-                        data-field={`option-${oIdx}`}
-                        value={opt}
-                        onFocus={(e) => {
-                          activeFieldRef.current = { kind: 'option', index: oIdx, el: e.currentTarget };
-                        }}
-                        onChange={(e) => onUpdateOption(qIdx, oIdx, e.target.value)}
-                        placeholder={`Phương án ${String.fromCharCode(65 + oIdx)}`}
-                        className={`min-w-0 flex-1 rounded-xl border px-3 py-1.5 text-xs outline-none ${
-                          lintOptionWarnings?.[oIdx]
-                            ? 'border-amber-500 bg-amber-50/70 ring-2 ring-amber-400/50 dark:border-amber-400 dark:bg-amber-950/30 dark:ring-amber-400/40'
-                            : q.correct_index === oIdx
-                              ? 'border-emerald-400 bg-emerald-50/40 dark:border-emerald-700 dark:bg-emerald-950/20'
-                              : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950'
-                        }`}
-                      />
+                      {optIsSvg ? (
+                        <textarea
+                          data-field={`option-${oIdx}`}
+                          rows={4}
+                          value={opt}
+                          onFocus={(e) => {
+                            activeFieldRef.current = { kind: 'option', index: oIdx, el: e.currentTarget };
+                          }}
+                          onChange={(e) => onUpdateOption(qIdx, oIdx, e.target.value)}
+                          placeholder={`Phương án ${String.fromCharCode(65 + oIdx)} (hỗ trợ SVG)`}
+                          className={`min-w-0 flex-1 rounded-xl border px-3 py-1.5 font-mono text-[11px] outline-none ${
+                            lintOptionWarnings?.[oIdx]
+                              ? 'border-amber-500 bg-amber-50/70 ring-2 ring-amber-400/50 dark:border-amber-400 dark:bg-amber-950/30 dark:ring-amber-400/40'
+                              : q.correct_index === oIdx
+                                ? 'border-emerald-400 bg-emerald-50/40 dark:border-emerald-700 dark:bg-emerald-950/20'
+                                : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950'
+                          }`}
+                        />
+                      ) : (
+                        <input
+                          type="text"
+                          data-field={`option-${oIdx}`}
+                          value={opt}
+                          onFocus={(e) => {
+                            activeFieldRef.current = { kind: 'option', index: oIdx, el: e.currentTarget };
+                          }}
+                          onChange={(e) => onUpdateOption(qIdx, oIdx, e.target.value)}
+                          placeholder={`Phương án ${String.fromCharCode(65 + oIdx)}`}
+                          className={`min-w-0 flex-1 rounded-xl border px-3 py-1.5 text-xs outline-none ${
+                            lintOptionWarnings?.[oIdx]
+                              ? 'border-amber-500 bg-amber-50/70 ring-2 ring-amber-400/50 dark:border-amber-400 dark:bg-amber-950/30 dark:ring-amber-400/40'
+                              : q.correct_index === oIdx
+                                ? 'border-emerald-400 bg-emerald-50/40 dark:border-emerald-700 dark:bg-emerald-950/20'
+                                : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950'
+                          }`}
+                        />
+                      )}
                       {q.options.length > 2 && (
                         <button
                           type="button"
@@ -1413,13 +1481,19 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                         </button>
                       )}
                     </div>
+                    {hasSvgMarkup(opt) && (
+                      <div className="pl-6">
+                        <MathChemRenderer content={opt} inline />
+                      </div>
+                    )}
                     {lintOptionWarnings?.[oIdx] && (
                       <p className="pl-6 text-[10px] font-bold text-amber-700 dark:text-amber-300">
                         ⚠️ {lintOptionWarnings[oIdx]}
                       </p>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

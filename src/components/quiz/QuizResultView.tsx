@@ -1254,7 +1254,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                     })}
                   </div>
                 ) : (
-                  <div className="grid gap-2 sm:grid-cols-2">
+                  <div className={`grid gap-2 ${/```svg\b|<svg\b/i.test(q.options.join('\n')) ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                     {q.optionOrder.map((origIdx, dispIdx) => {
                       const isRightOpt = origIdx === q.correct_index;
                       const isPicked = origIdx === selectedOrig;

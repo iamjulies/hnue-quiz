@@ -94,6 +94,9 @@ function buildEnglishPartsSummary(parts: EnglishPartsSelection): string {
   if (parts.toeic_listening) {
     segments.push(`${parts.toeic_listening} câu TOEIC Listening (Part 1–4)`);
   }
+  if (parts.pet_listening_part1) {
+    segments.push(`${parts.pet_listening_part1} câu PET Listening Part 1 (Chọn tranh SVG 3 lựa chọn A–C)`);
+  }
   if (parts.pet_listening_part2) {
     segments.push(`${parts.pet_listening_part2} câu PET Listening Part 2 (Hội thoại ngắn 3 lựa chọn A–C)`);
   }
@@ -190,6 +193,7 @@ function getEnglishPartsPromptLines(parts: EnglishPartsSelection): string[] {
   if (!parts.vstep_reading) unselectedLabels.push('VSTEP Reading');
   if (!parts.ielts_reading) unselectedLabels.push('IELTS Reading');
   if (!parts.toeic_listening) unselectedLabels.push('TOEIC Listening');
+  if (!parts.pet_listening_part1) unselectedLabels.push('PET Listening Part 1');
   if (!parts.pet_listening_part2) unselectedLabels.push('PET Listening Part 2');
   if (!parts.pet_listening_part3) unselectedLabels.push('PET Listening Part 3');
   if (!parts.pet_listening_part4) unselectedLabels.push('PET Listening Part 4');
@@ -254,6 +258,15 @@ function getEnglishPartsPromptLines(parts: EnglishPartsSelection): string[] {
       `  ${idx++}) TOEIC Listening Part 1–4 (${parts.toeic_listening} câu): phối hợp mô tả tình huống/hỏi đáp ngắn (1 câu/audio) và hội thoại 2–3 người / bài thông báo ngắn (~3 câu/nhóm audio, các câu trong cùng nhóm BẮT BUỘC có "passage" GIỐNG HỆT NHAU). Mỗi "passage" dùng đúng block markdown:\n` +
         '```audio\nurl: \nmaxPlays: 2\ntranscript: |\n  Man: ...\n  Woman: ...\n```\n' +
         '    (dùng nhãn `Man:`, `Woman:`, `Speaker A:`, `Speaker B:` rõ từng dòng, KHÔNG đọc đáp án lộ trong "content", chỉ rõ câu nghe mấu chốt trong "explanation").',
+    );
+  }
+  if (parts.pet_listening_part1) {
+    lines.push(
+      `  ${idx++}) Cambridge B1 PET Listening Part 1 (${parts.pet_listening_part1} câu chọn tranh A–C = ${parts.pet_listening_part1} tình huống đời sống ngắn độc lập 55–85 từ về thời tiết, giờ giấc, mua sắm, đặt bàn, phương tiện, đồ vật, vị trí...): mỗi câu có 1 "passage" RIÊNG dạng block audio:\n` +
+        '```audio\nurl: \nmaxPlays: 2\ntranscript: |\n  Man: ...\n  Woman: ...\n```\n' +
+        '    (dùng nhãn `Man:`, `Woman:`, `Speaker A:`, `Speaker B:`, hoặc `Narrator:` cho độc thoại thông báo). BẮT BUỘC GÂY NHIỄU ĐỦ CẢ 3 HÌNH: chi tiết của cả 3 phương án A, B, C đều phải được nhắc tới trong transcript (người nói cân nhắc/loại trừ 2 phương án sai trước khi chốt đáp án đúng). Đặt "question_type": "mcq", chỉ dùng ĐÚNG 3 phương án ("correct_index" từ 0 đến 2) và vẽ **SVG line-art tối giản kiểu sách đề thi Cambridge** (`stroke="currentColor"`, `fill="none"`, `stroke-width="2"`, `stroke-linecap="round"`, `stroke-linejoin="round"`, KHÔNG `<script>`, `on*`, `<image>`, link ngoài; vẽ rõ từng chi tiết bẫy như kim đồng hồ, số lượng, vị trí, họa tiết). Có 2 cách trình bày SVG chuẩn:\n' +
+        '    • **Cách 1 (khuyên dùng để vẫn trộn được đáp án A/B/C):** đặt 1 câu hỏi ngắn trong "content" (VD: "What time will the train leave?"), và đặt 3 khối ```svg riêng biệt (`viewBox="0 0 180 130"`, KHÔNG ghi chữ A/B/C trong SVG) vào 3 phần tử của mảng "options": ["```svg\\n<svg ...>...</svg>\\n```", "```svg\\n<svg ...>...</svg>\\n```", "```svg\\n<svg ...>...</svg>\\n```"].\n' +
+        '    • **Cách 2 (nếu cần 1 khung chung 3 ô ngang để so sánh trực diện):** đặt câu hỏi + 1 khối ```svg (`viewBox="0 0 660 200"`) chia 3 khung ngang rõ nhãn `A`, `B`, `C` vào cuối "content" và đặt "options": ["Picture A", "Picture B", "Picture C"].',
     );
   }
   if (parts.pet_listening_part2) {
@@ -359,6 +372,7 @@ function getProfilePromptSection(
       const hasCustomParts = getEnglishPartsTotal(englishParts) > 0;
       const isThptEng = hasThptEnglishParts(englishParts);
       const hasPet3Opt =
+        Number(englishParts?.pet_listening_part1) > 0 ||
         Number(englishParts?.pet_listening_part2) > 0 ||
         Number(englishParts?.pet_listening_part4) > 0;
       const hasPetPart3 = Number(englishParts?.pet_listening_part3) > 0;
@@ -368,7 +382,7 @@ function getProfilePromptSection(
           : 'Tiếng Việt ngắn gọn';
       const optSpecDesc =
         hasPet3Opt || hasPetPart3
-          ? '"options" chuẩn từng phần (3 lựa chọn A–C cho PET Listening Part 2/4; "options": [] + "short_answers" cho PET Listening Part 3; 4 lựa chọn A–D cho các phần khác)'
+          ? '"options" chuẩn từng phần (3 lựa chọn A–C cho PET Listening Part 1/2/4; "options": [] + "short_answers" cho PET Listening Part 3; 4 lựa chọn A–D cho các phần khác)'
           : '4 "options"';
       return [
         isThptEng
@@ -791,7 +805,8 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
 
   const hasPetListening3Opt =
     profile === 'english' &&
-    (Number(sanitizedParts.pet_listening_part2) > 0 ||
+    (Number(sanitizedParts.pet_listening_part1) > 0 ||
+      Number(sanitizedParts.pet_listening_part2) > 0 ||
       Number(sanitizedParts.pet_listening_part4) > 0);
   const hasPetListeningPart3 =
     profile === 'english' && Number(sanitizedParts.pet_listening_part3) > 0;
@@ -801,7 +816,7 @@ export function buildQuizSystemInstruction(params: GenerateQuizParams): string {
       ? [
           'QUY TẮC CHỐNG ĐOÁN MÒ & CHUẨN MCQ TIẾNG ANH:',
           hasPetListening3Opt || hasPetListeningPart3
-            ? '- SỐ PHƯƠNG ÁN THEO TỪNG PHẦN: Câu PET Listening Part 2 & Part 4 BẮT BUỘC CHỈ CÓ ĐÚNG 3 phương án ("options" dài đúng 3 phần tử A, B, C, "correct_index" 0..2, CẤM thêm phương án thứ 4); câu PET Listening Part 3 BẮT BUỘC dùng "question_type": "short_answer" ("options": [], "short_answers": ["..."]); các phần trắc nghiệm còn lại dùng 4 phương án A, B, C, D. Trong cùng 1 câu, các options tương đương độ dài (chênh ≤ 20–30%), cùng từ loại/cấu trúc; KHÔNG chêm chú thích/dịch nghĩa trong (...) vào riêng đáp án đúng; CẤM phương án gộp ("All/None of the above", "Both A and B").'
+            ? '- SỐ PHƯƠNG ÁN THEO TỪNG PHẦN: Câu PET Listening Part 1, Part 2 & Part 4 BẮT BUỘC CHỈ CÓ ĐÚNG 3 phương án ("options" dài đúng 3 phần tử A, B, C, "correct_index" 0..2, CẤM thêm phương án thứ 4); câu PET Listening Part 3 BẮT BUỘC dùng "question_type": "short_answer" ("options": [], "short_answers": ["..."]); các phần trắc nghiệm còn lại dùng 4 phương án A, B, C, D. Trong cùng 1 câu, các options tương đương độ dài (chênh ≤ 20–30%), cùng từ loại/cấu trúc; KHÔNG chêm chú thích/dịch nghĩa trong (...) vào riêng đáp án đúng; CẤM phương án gộp ("All/None of the above", "Both A and B").'
             : '- 4 options tương đương độ dài (chênh ≤ 20–30%), cùng từ loại/cấu trúc; KHÔNG chêm chú thích/dịch nghĩa trong (...) vào riêng đáp án đúng; CẤM phương án gộp ("All/None of the above", "Both A and B"); KHÔNG copy nguyên văn từ khóa câu dẫn vào riêng đáp án đúng (paraphrase ở B1).',
           '- CẤM TỪ TUYỆT ĐỐI làm lộ đáp án sai (only, never, always, every, completely, solely, exclusively, merely / chỉ, không bao giờ, luôn luôn, mọi, tất cả, hoàn toàn, duy nhất, tuyệt đối); giữ giọng trung tính ngang nhau.',
           '- CÂN BẰNG SẮC THÁI TÍCH CỰC/TIÊU CỰC: các options theo dạng cùng sắc thái, cân bằng 2–2 hoặc nhóm đa số (đáp án đúng không đứng lẻ loi 1 sắc thái).',
@@ -1161,26 +1176,28 @@ export function buildCopyPastePrompt(params: GenerateQuizParams): string {
     profile === 'english' ? sanitizeEnglishParts(params.englishParts) : {};
   const hasEng3OptMcq =
     profile === 'english' &&
-    (Number(engSanitizedParts.pet_listening_part2) > 0 ||
+    (Number(engSanitizedParts.pet_listening_part1) > 0 ||
+      Number(engSanitizedParts.pet_listening_part2) > 0 ||
       Number(engSanitizedParts.pet_listening_part4) > 0);
   const hasEngShortAns =
     profile === 'english' && Number(engSanitizedParts.pet_listening_part3) > 0;
   const hasOnly3OptEngMcq =
     hasEng3OptMcq &&
     getEnglishPartsTotal(engSanitizedParts) ===
-      Number(engSanitizedParts.pet_listening_part2 || 0) +
+      Number(engSanitizedParts.pet_listening_part1 || 0) +
+        Number(engSanitizedParts.pet_listening_part2 || 0) +
         Number(engSanitizedParts.pet_listening_part3 || 0) +
         Number(engSanitizedParts.pet_listening_part4 || 0);
 
   const shortJsonConstraint =
     hasEngShortAns
-      ? '- Với mỗi câu PET Listening Part 3 ("question_type": "short_answer"): đặt "options": [], "correct_index": 0 và "short_answers": ["<1–2 từ tiếng Anh, số, ngày hoặc giờ nghe trực tiếp trong transcript>"] (không đổi dạng từ; có thể thêm biến thể giờ/ngày hợp lệ nếu cần).'
+      ? '- Với mỗi câu PET Listening Part 3 ("question_type": "short_answer"): đặt "options": [], "correct_index": 0 và "short_answers": ["<1–2 từ tiếng Anh, số, ngày hoặc giờ nghe trực tiếp trong transcript>"] (tối đa 3–4 từ nếu cần kèm biến thể viết giờ/ngày như ["5.30", "5:30"]).'
       : resolvedFormat.shortAnswerCount > 0
         ? '- Với mỗi câu "short_answer": đặt "options": [], "correct_index": 0 và "short_answers": ["<số nguyên hoặc số thập phân gọn <= 4 ký tự, không đơn vị, không phân số>"].'
         : '';
 
   const eng3OptJsonConstraint = hasEng3OptMcq
-    ? '- Với mỗi câu PET Listening Part 2 & Part 4 ("question_type": "mcq"): mảng "options" CHỈ GỒM ĐÚNG 3 PHƯƠNG ÁN [A, B, C] ("correct_index" từ 0 đến 2), TUYỆT ĐỐI KHÔNG thêm phương án thứ 4.'
+    ? '- Với mỗi câu PET Listening Part 1, Part 2 & Part 4 ("question_type": "mcq"): mảng "options" CHỈ GỒM ĐÚNG 3 PHƯƠNG ÁN [A, B, C] ("correct_index" từ 0 đến 2), TUYỆT ĐỐI KHÔNG thêm phương án thứ 4.'
     : '';
 
   const multiSelectJsonConstraint =
@@ -1295,6 +1312,21 @@ ${sampleOptsJson}
 
   const sampleBlocks: string[] = [];
   if (resolvedFormat.mcqCount > 0) sampleBlocks.push(mcqSampleBlock);
+  if (profile === 'english' && Number(engSanitizedParts.pet_listening_part1) > 0) {
+    sampleBlocks.push(`  {
+    "question_type": "mcq",
+    "passage": "\`\`\`audio\\nurl: \\nmaxPlays: 2\\ntranscript: |\\n  Man: Let's meet at a quarter past three.\\n  Woman: The museum closes early, so how about half past two instead? Wait—my bus arrives at 2:45.\\n  Man: Quarter to three outside the gate it is!\\n\`\`\`",
+    "content": "What time will the friends meet?",
+    "options": [
+      "\`\`\`svg\\n<svg viewBox=\\"0 0 160 120\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"2\\"><circle cx=\\"80\\" cy=\\"60\\" r=\\"44\\"/><line x1=\\"80\\" y1=\\"60\\" x2=\\"80\\" y2=\\"34\\"/><line x1=\\"80\\" y1=\\"60\\" x2=\\"105\\" y2=\\"60\\"/></svg>\\n\`\`\`",
+      "\`\`\`svg\\n<svg viewBox=\\"0 0 160 120\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"2\\"><circle cx=\\"80\\" cy=\\"60\\" r=\\"44\\"/><line x1=\\"80\\" y1=\\"60\\" x2=\\"80\\" y2=\\"34\\"/><line x1=\\"80\\" y1=\\"60\\" x2=\\"80\\" y2=\\"92\\"/></svg>\\n\`\`\`",
+      "\`\`\`svg\\n<svg viewBox=\\"0 0 160 120\\" fill=\\"none\\" stroke=\\"currentColor\\" stroke-width=\\"2\\"><circle cx=\\"80\\" cy=\\"60\\" r=\\"44\\"/><line x1=\\"80\\" y1=\\"60\\" x2=\\"96\\" y2=\\"38\\"/><line x1=\\"80\\" y1=\\"60\\" x2=\\"50\\" y2=\\"60\\"/></svg>\\n\`\`\`"
+    ],
+    "explanation": "Hai người lần lượt nhắc tới 3:15 và 2:30 nhưng loại trừ vì đóng cửa sớm và xe buýt tới lúc 2:45, nên chốt gặp nhau lúc 2:45 (quarter to three).",
+    "correct_index": 2,
+    "difficulty": "easy"
+  }`);
+  }
   if (resolvedFormat.multiSelectCount > 0) sampleBlocks.push(multiSelectSampleBlock);
   if (resolvedFormat.trueFalseCount > 0) sampleBlocks.push(tfSampleBlock);
   if (resolvedFormat.shortAnswerCount > 0) sampleBlocks.push(shortSampleBlock);

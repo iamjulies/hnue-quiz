@@ -1026,7 +1026,7 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                             })}
                           </div>
                         ) : (
-                          <div className="grid gap-2 sm:grid-cols-2">
+                          <div className={`grid gap-2 ${/```svg\b|<svg\b/i.test(question.options.join('\n')) ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                             {question.options.map((opt, optIdx) => {
                               const isRightOpt = optIdx === question.correct_index;
                               const isPicked = selectedIndex !== null && optIdx === selectedIndex;

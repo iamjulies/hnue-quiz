@@ -46,9 +46,12 @@ const SENSITIVE_PATTERNS: RegExp[] = [
 
 function hasOddUnescapedDollars(text: string): boolean {
   if (!text) return false;
+  const stripped = text
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/<svg\b[\s\S]*?<\/svg>/gi, ' ');
   let count = 0;
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] === '$' && text[i - 1] !== '\\') {
+  for (let i = 0; i < stripped.length; i++) {
+    if (stripped[i] === '$' && stripped[i - 1] !== '\\') {
       count += 1;
     }
   }

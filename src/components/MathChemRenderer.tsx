@@ -38,8 +38,14 @@ export function normalizeMathAndChem(input: string, inline = false): string {
     // Odd indices are code blocks / inline code
     if (idx % 2 === 1) return seg;
 
+    // Auto-fence standalone <svg>...</svg> outside code blocks so every SVG runs through SanitizedSvgBlock
+    let out = seg.replace(
+      /<svg\b[\s\S]*?<\/svg>/gi,
+      (svgMatch) => `\n\`\`\`svg\n${svgMatch.trim()}\n\`\`\`\n`,
+    );
+
     // Convert \[ ... \] to $$ ... $$ (ensure newlines for block display math)
-    let out = seg.replace(/\\\[([\s\S]*?)\\\]/g, (_m, inner: string) => {
+    out = out.replace(/\\\[([\s\S]*?)\\\]/g, (_m, inner: string) => {
       const trimmed = inner.trim();
       return `\n$$\n${trimmed}\n$$\n`;
     });
@@ -294,7 +300,7 @@ export const MathChemRenderer: React.FC<MathChemRendererProps> = React.memo(
                     return <SmilesDiagramBlock smiles={rawCode} />;
                   }
                   if (/\blanguage-svg\b/i.test(cls)) {
-                    return <SanitizedSvgBlock svg={rawCode} />;
+                    return <SanitizedSvgBlock svg={rawCode} compact={inline} />;
                   }
                   if (/\blanguage-mermaid\b/i.test(cls)) {
                     return <MermaidDiagramBlock code={rawCode} />;

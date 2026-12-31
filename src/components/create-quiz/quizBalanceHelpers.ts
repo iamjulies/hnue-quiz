@@ -1,4 +1,5 @@
 import {
+  shouldLockOptionShuffle,
   TRUE_FALSE_MAX_SUB_ITEMS,
   TRUE_FALSE_MIN_SUB_ITEMS,
 } from '../../lib/scoring';
@@ -29,7 +30,8 @@ export function balanceMcqAnswerPositions(questions: DraftQuestion[]): {
       q.question_type === 'mcq' &&
       Array.isArray(q.options) &&
       q.options.length >= 2 &&
-      q.options.length <= 6
+      q.options.length <= 6 &&
+      !shouldLockOptionShuffle(q)
     ) {
       const len = q.options.length;
       const bucket = mcqIndicesByOptCount.get(len) ?? [];

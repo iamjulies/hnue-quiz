@@ -279,8 +279,10 @@ export const ArenaQuestionInteractive: React.FC<{
   const selectedIdx = typeof value.selectedIndex === 'number' ? value.selectedIndex : null;
   const correctIdx = revealMode ? Number(question.correct_index ?? 0) : null;
 
+  const optionsHaveSvg = question.options.some((opt) => /```svg\b|<svg\b/i.test(String(opt || '')));
+
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className={`grid gap-3 ${optionsHaveSvg ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
       {question.options.map((opt, idx) => {
         const theme = KAHOOT_OPTION_THEMES[idx % KAHOOT_OPTION_THEMES.length];
         const isPicked = selectedIdx === idx;

@@ -3,6 +3,7 @@ import { cfAiSettings, isCfPrimaryActive } from '../cfDataApi';
 import { stripCitationTags } from '../text';
 import {
   getTrueFalseSubLabel,
+  shouldLockOptionShuffle,
   TRUE_FALSE_MAX_SUB_ITEMS,
   TRUE_FALSE_MIN_SUB_ITEMS,
 } from '../scoring';
@@ -497,7 +498,7 @@ export function rebalanceMcqCorrectIndices(questions: DraftQuestion[]): DraftQue
   const seenByOptionCount = new Map<number, number>();
   return questions.map((q) => {
     const optCount = Array.isArray(q.options) ? q.options.length : 0;
-    if ((q.question_type ?? 'mcq') !== 'mcq' || optCount < 2 || optCount > 6) {
+    if ((q.question_type ?? 'mcq') !== 'mcq' || optCount < 2 || optCount > 6 || shouldLockOptionShuffle(q)) {
       return q;
     }
     const seen = seenByOptionCount.get(optCount) ?? 0;

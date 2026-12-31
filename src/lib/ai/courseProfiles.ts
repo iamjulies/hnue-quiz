@@ -17,6 +17,7 @@ export type EnglishPartKey =
   | 'vstep_reading'
   | 'ielts_reading'
   | 'toeic_listening'
+  | 'pet_listening_part1'
   | 'pet_listening_part2'
   | 'pet_listening_part3'
   | 'pet_listening_part4'
@@ -86,6 +87,7 @@ export const DEFAULT_TOEIC_LISTENING_PARTS: EnglishPartsSelection = {
 };
 
 export const DEFAULT_PET_LISTENING_PARTS: EnglishPartsSelection = {
+  pet_listening_part1: 7,
   pet_listening_part2: 6,
   pet_listening_part3: 6,
   pet_listening_part4: 6,
@@ -216,6 +218,15 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     certGroup: 'toeic_listening',
   },
   {
+    key: 'pet_listening_part1',
+    shortTitle: 'PET Listening Part 1',
+    label: 'PET Listening Part 1 (7 câu chọn tranh A–C • SVG minh họa)',
+    hint: '7 đoạn ngắn đời sống, 3 phương án A–C kèm tranh line-art SVG minh họa (3 tranh riêng hoặc 1 khung A | B | C) + block audio; cả 3 hình đều được nhắc gây nhiễu.',
+    defaultCount: 7,
+    maxCount: 15,
+    certGroup: 'pet_listening',
+  },
+  {
     key: 'pet_listening_part2',
     shortTitle: 'PET Listening Part 2',
     label: 'PET Listening Part 2 (6 hội thoại ngắn • 3 lựa chọn A–C)',
@@ -331,10 +342,12 @@ export function sanitizeEnglishParts(raw?: unknown): EnglishPartsSelection {
   if (
     Number.isFinite(legacyPetListening) &&
     legacyPetListening >= 1 &&
+    !cleaned.pet_listening_part1 &&
     !cleaned.pet_listening_part2 &&
     !cleaned.pet_listening_part3 &&
     !cleaned.pet_listening_part4
   ) {
+    cleaned.pet_listening_part1 = 7;
     cleaned.pet_listening_part2 = 6;
     cleaned.pet_listening_part3 = 6;
     cleaned.pet_listening_part4 = 6;

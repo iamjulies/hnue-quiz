@@ -141,10 +141,27 @@ export function evaluateArenaQuestionResponse(question, response) {
   };
 }
 
+const ARENA_FIXED_LETTER_OPT_RE =
+  /^(?:(?:picture|image|photo|drawing|figure|diagram|option|panel|tranh|hình|ảnh|khung)\s+)?[A-D](?:[.)])?$/i;
+
+function shouldLockArenaOptionShuffle(q) {
+  const opts = Array.isArray(q?.options) ? q.options : [];
+  if (opts.length === 0) return false;
+  if (opts.some((opt) => /```svg\b|<svg\b/i.test(String(opt || '')))) return false;
+  if (opts.every((opt) => ARENA_FIXED_LETTER_OPT_RE.test(String(opt || '').trim()))) {
+    return true;
+  }
+  const combined = `${q?.passage || ''}\n${q?.content || ''}`;
+  if (/```svg\b|<svg\b/i.test(combined) && />A<[\s\S]*>B<[\s\S]*>C</.test(combined)) {
+    return true;
+  }
+  return false;
+}
+
 export function shuffleArenaQuestionOptions(q) {
   const qType = String(q?.question_type || 'mcq');
   const opts = Array.isArray(q?.options) ? [...q.options] : [];
-  if ((qType !== 'mcq' && qType !== 'multi_select') || opts.length <= 1) {
+  if ((qType !== 'mcq' && qType !== 'multi_select') || opts.length <= 1 || shouldLockArenaOptionShuffle(q)) {
     return q;
   }
 

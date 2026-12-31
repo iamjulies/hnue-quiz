@@ -53,6 +53,7 @@ import {
   isThptCourseContext,
   isThptMathCourseContext,
   normalizeTrueFalseSelection,
+  shouldLockOptionShuffle,
   shuffleArray,
   summarizeSessionResults,
 } from '../../lib/scoring';
@@ -776,9 +777,11 @@ export function useQuizSessionController() {
     });
     const prepared: PreparedQuestion[] = orderedQuestions.map((q) => {
       const indices = q.options.map((_, i) => i);
+      const canShuffleOpts =
+        isMcqQuestion(q) && quiz.shuffle_options && !shouldLockOptionShuffle(q);
       return {
         ...q,
-        optionOrder: isMcqQuestion(q) && quiz.shuffle_options ? shuffleArray(indices) : indices,
+        optionOrder: canShuffleOpts ? shuffleArray(indices) : indices,
       };
     });
 

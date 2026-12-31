@@ -264,6 +264,42 @@ export function isTextShortAnswerQuestion(question: {
   return Boolean(question.passage && /```audio\b/i.test(question.passage));
 }
 
+export function hasSvgMarkup(text?: string | null): boolean {
+  if (!text) return false;
+  return /```svg\b|<svg\b/i.test(text);
+}
+
+export function hasSvgInQuestionOptions(options?: ReadonlyArray<string> | null): boolean {
+  if (!Array.isArray(options) || options.length === 0) return false;
+  return options.some((opt) => hasSvgMarkup(opt));
+}
+
+const FIXED_LETTER_OPTION_RE =
+  /^(?:(?:picture|image|photo|drawing|figure|diagram|option|panel|tranh|hình|ảnh|khung)\s+)?[A-D](?:[.)])?$/i;
+
+/**
+ * Locks option shuffling when a question uses a single shared A/B/C(/D) illustration
+ * in `content` or `passage` paired with letter-based option labels (so Option A stays Picture A).
+ * Returns false when each option contains its own individual `<svg>`.
+ */
+export function shouldLockOptionShuffle(question: {
+  content?: string | null;
+  passage?: string | null;
+  options?: ReadonlyArray<string> | null;
+}): boolean {
+  const opts = Array.isArray(question.options) ? question.options : [];
+  if (opts.length === 0) return false;
+  if (hasSvgInQuestionOptions(opts)) return false;
+  if (opts.every((opt) => FIXED_LETTER_OPTION_RE.test(opt.trim()))) {
+    return true;
+  }
+  const combined = `${question.passage || ''}\n${question.content || ''}`;
+  if (hasSvgMarkup(combined) && />A<[\s\S]*>B<[\s\S]*>C</.test(combined)) {
+    return true;
+  }
+  return false;
+}
+
 export function buildSharedDropdownChoices(
   items: DropdownMatchItem[],
   deterministicShuffleKey?: string,
