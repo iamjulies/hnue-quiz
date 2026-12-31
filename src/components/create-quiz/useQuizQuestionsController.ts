@@ -112,6 +112,8 @@ export function useQuizQuestionsController(params: UseQuizQuestionsControllerPar
         title: overrideTitle,
         description,
         courseId: overrideCourseId,
+        courseCode: selectedCourse?.code,
+        courseName: selectedCourseName,
         questions: overrideQuestions,
         visibility,
       }),

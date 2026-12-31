@@ -1485,6 +1485,9 @@ export const CreateQuizPage: React.FC = () => {
         description: cleanDescription,
         questions,
         visibility,
+        language: quizLanguage,
+        courseCode: selectedCourse?.code,
+        courseName: selectedCourse?.name,
       });
       if (!moderation.passed) {
         effectiveVisibility = 'private';

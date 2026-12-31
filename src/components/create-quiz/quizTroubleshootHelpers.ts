@@ -7,6 +7,8 @@ export function runCombinedQuizLint(params: {
   title: string;
   description: string;
   courseId: string;
+  courseCode?: string | null;
+  courseName?: string | null;
   questions: DraftQuestion[];
   visibility: Visibility;
 }): QuizTroubleshootIssue[] {
@@ -21,6 +23,8 @@ export function runCombinedQuizLint(params: {
     description: params.description,
     questions: params.questions,
     visibility: params.visibility,
+    courseCode: params.courseCode,
+    courseName: params.courseName,
   });
   const merged: QuizTroubleshootIssue[] = [...baseIssues];
   mod.issues.forEach((mIssue, mIdx) => {

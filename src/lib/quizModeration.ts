@@ -1,4 +1,4 @@
-import type { DraftQuestion, Visibility } from '../types/database';
+import type { DraftQuestion, QuizLanguage, Visibility } from '../types/database';
 
 export type ModerationIssueCategory = 'too_short' | 'ai_leak' | 'sensitive' | 'structure';
 
@@ -16,18 +16,71 @@ export interface QuizModerationResult {
   issues: ModerationIssue[];
 }
 
-const AI_LEAK_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
-  { pattern: /\bwait\s*[—–-]/i, label: 'wait —' },
-  { pattern: /\blet['’]?s check\b/i, label: "let's check" },
+// Luôn bắt ở mọi đề (kể cả đề Tiếng Anh và bên trong transcript audio) vì là meta-text AI rò rỉ rõ ràng
+const STRICT_AI_LEAK_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
+  {
+    pattern:
+      /\bwait\s*[—–-]+\s*(?:actually|no|let\s*me|hold\s*on|looking|reading|re-?reading|checking|sorry|i\s+(?:need|made|misread|should|think|forgot))\b/i,
+    label: 'wait — (AI reasoning)',
+  },
   { pattern: /\bcorrect_index\b/i, label: 'correct_index' },
   { pattern: /\boption index\b/i, label: 'option index' },
   { pattern: /\bas an ai\b/i, label: 'as an AI' },
-  { pattern: /\bi cannot\b/i, label: 'I cannot' },
-  { pattern: /\bhere are the\b/i, label: 'here are the' },
+  {
+    pattern: /\bhere are the\s+\d*\s*(?:questions?|answers?|mcqs?|items?|options?|json)\b/i,
+    label: 'here are the questions/answers',
+  },
   { pattern: /\[insert\b/i, label: '[insert...' },
   { pattern: /\blorem ipsum\b/i, label: 'lorem ipsum' },
   { pattern: /\btodo:/i, label: 'TODO:' },
 ];
+
+// Các cụm giao tiếp tiếng Anh dễ xuất hiện tự nhiên trong hội thoại / bài đọc tiếng Anh:
+// bỏ qua bên trong block ```audio ... ``` và bỏ qua khi đề là Tiếng Anh / môn Tiếng Anh.
+const CONVERSATIONAL_EN_LEAK_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
+  { pattern: /\bwait\s*[—–-]/i, label: 'wait —' },
+  { pattern: /\blet['’]?s check\b/i, label: "let's check" },
+  { pattern: /\bi cannot\b/i, label: 'I cannot' },
+  { pattern: /\bhere are the\b/i, label: 'here are the' },
+];
+
+function stripAudioCodeBlocks(text: string): string {
+  if (!text) return '';
+  return text.replace(/```audio\b[\s\S]*?```/gi, ' ');
+}
+
+function isEnglishQuizContextForModeration(params: {
+  title: string;
+  description?: string;
+  language?: QuizLanguage;
+  courseCode?: string | null;
+  courseName?: string | null;
+  questions: DraftQuestion[];
+}): boolean {
+  if (params.language === 'en') return true;
+  const codeUpper = (params.courseCode || '').trim().toUpperCase();
+  const courseLower = (params.courseName || '').trim().toLowerCase();
+  if (
+    codeUpper.startsWith('ENG') ||
+    /\b(?:english|tiếng anh|pet|toeic|vstep|ielts|cambridge)\b/i.test(
+      `${codeUpper} ${courseLower}`,
+    )
+  ) {
+    return true;
+  }
+  const metaText = `${params.title} ${params.description || ''}`;
+  if (/\b(?:english|tiếng anh|pet|toeic|vstep|ielts|cambridge|listening|reading)\b/i.test(metaText)) {
+    return true;
+  }
+  if (
+    params.questions.some((q) =>
+      /```audio\b|^(?:man|woman|speaker\s*[ab]|narrator)\s*:/im.test(q.passage || ''),
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
 
 const SENSITIVE_PATTERNS: RegExp[] = [
   // Vietnamese profanity (word-bounded)
@@ -58,11 +111,21 @@ function hasOddUnescapedDollars(text: string): boolean {
   return count % 2 === 1;
 }
 
-function findAiLeakLabel(texts: string[]): string | null {
+function findAiLeakLabel(
+  texts: string[],
+  opts?: { skipConversationalEn?: boolean },
+): string | null {
   for (const t of texts) {
     if (!t) continue;
-    for (const item of AI_LEAK_PATTERNS) {
+    for (const item of STRICT_AI_LEAK_PATTERNS) {
       if (item.pattern.test(t)) return item.label;
+    }
+    if (!opts?.skipConversationalEn) {
+      const outsideAudio = stripAudioCodeBlocks(t);
+      if (!outsideAudio.trim()) continue;
+      for (const item of CONVERSATIONAL_EN_LEAK_PATTERNS) {
+        if (item.pattern.test(outsideAudio)) return item.label;
+      }
     }
   }
   return null;
@@ -83,9 +146,13 @@ export function moderateQuizForPublish(params: {
   description?: string;
   questions: DraftQuestion[];
   visibility: Visibility;
+  language?: QuizLanguage;
+  courseCode?: string | null;
+  courseName?: string | null;
 }): QuizModerationResult {
   const { title, description = '', questions, visibility } = params;
   const issues: ModerationIssue[] = [];
+  const skipConversationalEn = isEnglishQuizContextForModeration(params);
 
   if (visibility === 'public' && questions.length < 10) {
     issues.push({
@@ -95,7 +162,9 @@ export function moderateQuizForPublish(params: {
     });
   }
 
-  const quizMetaLeak = findAiLeakLabel([title, description]);
+  const quizMetaLeak = findAiLeakLabel([title, description], {
+    skipConversationalEn,
+  });
   if (quizMetaLeak) {
     issues.push({
       scope: 'quiz',
@@ -220,7 +289,7 @@ export function moderateQuizForPublish(params: {
       });
     }
 
-    const qLeak = findAiLeakLabel(allTexts);
+    const qLeak = findAiLeakLabel(allTexts, { skipConversationalEn });
     if (qLeak) {
       issues.push({
         scope: 'question',
