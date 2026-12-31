@@ -40,6 +40,9 @@ export type EnglishCertGroup =
   | 'ielts_reading'
   | 'grammar';
 
+export type EnglishCertificateId = 'pet' | 'toeic' | 'vstep' | 'ielts' | 'grammar';
+export type EnglishSkillId = 'listening' | 'reading' | 'writing' | 'speaking';
+
 export const ENGLISH_CERT_FILTER_OPTIONS: Array<{
   id: 'all' | EnglishCertGroup;
   label: string;
@@ -55,13 +58,10 @@ export const ENGLISH_CERT_FILTER_OPTIONS: Array<{
   { id: 'grammar', label: 'Grammar B1–C1' },
 ];
 
-export const DEFAULT_ENGLISH_PARTS: Required<
-  Pick<EnglishPartsSelection, 'pet_part1' | 'pet_part3' | 'pet_part5' | 'vocab_grammar'>
-> = {
+export const DEFAULT_ENGLISH_PARTS: EnglishPartsSelection = {
   pet_part1: 5,
   pet_part3: 5,
   pet_part5: 6,
-  vocab_grammar: 10,
 };
 
 export const DEFAULT_TOEIC_ENGLISH_PARTS: EnglishPartsSelection = {
@@ -124,6 +124,8 @@ export interface EnglishPartConfigItem {
   defaultCount: number;
   maxCount: number;
   certGroup?: EnglishCertGroup;
+  certificate?: EnglishCertificateId;
+  skill?: EnglishSkillId;
 }
 
 export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
@@ -135,6 +137,8 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     defaultCount: 5,
     maxCount: 20,
     certGroup: 'pet_reading',
+    certificate: 'pet',
+    skill: 'reading',
   },
   {
     key: 'pet_part3',
@@ -144,6 +148,8 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     defaultCount: 5,
     maxCount: 20,
     certGroup: 'pet_reading',
+    certificate: 'pet',
+    skill: 'reading',
   },
   {
     key: 'pet_part5',
@@ -153,15 +159,19 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     defaultCount: 6,
     maxCount: 20,
     certGroup: 'pet_reading',
+    certificate: 'pet',
+    skill: 'reading',
   },
   {
     key: 'vocab_grammar',
     shortTitle: 'Vocab & Grammar',
     label: 'Vocabulary & Grammar in Context (B1–C1)',
     hint: 'Câu hỏi đơn lẻ (passage trống) luyện từ vựng, collocations, phrasal verbs & ngữ pháp B1–C1.',
-    defaultCount: 10,
+    defaultCount: 20,
     maxCount: 30,
     certGroup: 'grammar',
+    certificate: 'grammar',
+    skill: 'reading',
   },
   {
     key: 'toeic_part5',
@@ -171,6 +181,8 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     defaultCount: 12,
     maxCount: 30,
     certGroup: 'toeic_reading',
+    certificate: 'toeic',
+    skill: 'reading',
   },
   {
     key: 'toeic_part6',
@@ -180,6 +192,8 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     defaultCount: 8,
     maxCount: 20,
     certGroup: 'toeic_reading',
+    certificate: 'toeic',
+    skill: 'reading',
   },
   {
     key: 'toeic_part7',
@@ -189,6 +203,8 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     defaultCount: 15,
     maxCount: 30,
     certGroup: 'toeic_reading',
+    certificate: 'toeic',
+    skill: 'reading',
   },
   {
     key: 'vstep_reading',
@@ -198,6 +214,8 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     defaultCount: 20,
     maxCount: 40,
     certGroup: 'vstep_reading',
+    certificate: 'vstep',
+    skill: 'reading',
   },
   {
     key: 'ielts_reading',
@@ -207,6 +225,8 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     defaultCount: 20,
     maxCount: 40,
     certGroup: 'ielts_reading',
+    certificate: 'ielts',
+    skill: 'reading',
   },
   {
     key: 'toeic_listening',
@@ -216,6 +236,8 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     defaultCount: 20,
     maxCount: 40,
     certGroup: 'toeic_listening',
+    certificate: 'toeic',
+    skill: 'listening',
   },
   {
     key: 'pet_listening_part1',
@@ -225,6 +247,8 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     defaultCount: 7,
     maxCount: 15,
     certGroup: 'pet_listening',
+    certificate: 'pet',
+    skill: 'listening',
   },
   {
     key: 'pet_listening_part2',
@@ -234,6 +258,8 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     defaultCount: 6,
     maxCount: 20,
     certGroup: 'pet_listening',
+    certificate: 'pet',
+    skill: 'listening',
   },
   {
     key: 'pet_listening_part3',
@@ -243,6 +269,8 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     defaultCount: 6,
     maxCount: 20,
     certGroup: 'pet_listening',
+    certificate: 'pet',
+    skill: 'listening',
   },
   {
     key: 'pet_listening_part4',
@@ -252,6 +280,8 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     defaultCount: 6,
     maxCount: 20,
     certGroup: 'pet_listening',
+    certificate: 'pet',
+    skill: 'listening',
   },
   {
     key: 'vstep_listening',
@@ -261,6 +291,8 @@ export const ENGLISH_PART_CONFIGS: EnglishPartConfigItem[] = [
     defaultCount: 15,
     maxCount: 35,
     certGroup: 'vstep_listening',
+    certificate: 'vstep',
+    skill: 'listening',
   },
 ];
 
@@ -631,6 +663,44 @@ export function shouldDefaultToEnglishLanguage(params: {
   const school = (params.courseSchool || '').trim();
   if (code.startsWith('ENG-') || school === 'Ôn thi Tiếng Anh Quốc tế') return true;
   return isEnglish1To5CourseContext(params);
+}
+
+export function resolveEnglishCertificateId(params?: {
+  courseCode?: string | null;
+  courseName?: string | null;
+}): EnglishCertificateId {
+  const upper = (params?.courseCode || '').trim().toUpperCase();
+  const combined = `${upper} ${params?.courseName || ''}`.trim();
+  if (upper === 'ENG-TOEIC' || /\btoeic\b/i.test(combined)) return 'toeic';
+  if (upper === 'ENG-VSTEP' || /\bvstep\b/i.test(combined)) return 'vstep';
+  if (upper === 'ENG-IELTS' || /\bielts\b/i.test(combined)) return 'ielts';
+  if (upper === 'ENG-GRAMMAR' || /\bgrammar\b|ng[uữ]\s*ph[aá]p/i.test(combined)) return 'grammar';
+  return 'pet';
+}
+
+export function getEnglishCertificateLabel(certId: EnglishCertificateId): string {
+  switch (certId) {
+    case 'toeic':
+      return 'TOEIC';
+    case 'vstep':
+      return 'VSTEP B1–C1';
+    case 'ielts':
+      return 'IELTS';
+    case 'grammar':
+      return 'Vocab & Grammar B1–C1';
+    case 'pet':
+    default:
+      return 'Cambridge B1 PET';
+  }
+}
+
+export function getEnglishCertificateConfigs(
+  certId: EnglishCertificateId,
+  skill?: EnglishSkillId,
+): EnglishPartConfigItem[] {
+  return ENGLISH_PART_CONFIGS.filter(
+    (cfg) => cfg.certificate === certId && (!skill || cfg.skill === skill),
+  );
 }
 
 export function getDefaultEnglishPresetForCourse(courseCode?: string | null): {

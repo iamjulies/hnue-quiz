@@ -21,15 +21,15 @@ import { useAuth } from '../lib/auth';
 import { invalidateCache, loadSWR } from '../lib/cache';
 import { moderateQuizForPublish, type ModerationIssue } from '../lib/quizModeration';
 import {
-  DEFAULT_ENGLISH_PARTS,
   DEFAULT_THPT_ENGLISH_PARTS,
-  ENGLISH_PART_CONFIGS,
   getDefaultEnglishPresetForCourse,
+  getEnglishCertificateConfigs,
   getPersonalGeminiKey,
   hasThptEnglishParts,
   isEnglishContext,
   isPhilosophyCourseContext,
   isThptPromptContext,
+  resolveEnglishCertificateId,
   shouldDefaultToEnglishLanguage,
   type DifficultyRatios,
   type EnglishPartsSelection,
@@ -1112,13 +1112,20 @@ export const CreateQuizPage: React.FC = () => {
     if (isThptCourse && !hasThptEnglishParts(englishParts)) {
       setEnglishParts({ ...DEFAULT_THPT_ENGLISH_PARTS });
       setTimeLimit(50);
-    } else if (!isThptCourse && hasThptEnglishParts(englishParts)) {
-      const hasPet = ENGLISH_PART_CONFIGS.some((cfg) => Number(englishParts[cfg.key]) > 0);
-      if (!hasPet) {
-        setEnglishParts({ ...DEFAULT_ENGLISH_PARTS });
+    } else if (!isThptCourse) {
+      const certId = resolveEnglishCertificateId({
+        courseCode: selectedCourse?.code,
+        courseName: selectedCourseName,
+      });
+      const certConfigs = getEnglishCertificateConfigs(certId);
+      const hasMatchingPart = certConfigs.some((cfg) => Number(englishParts[cfg.key]) > 0);
+      if (hasThptEnglishParts(englishParts) || !hasMatchingPart) {
+        const preset = getDefaultEnglishPresetForCourse(selectedCourse?.code || certId);
+        setEnglishParts(preset.parts);
+        setTimeLimit(preset.timeLimit);
       }
     }
-  }, [isEnglishCourse, isThptCourse, isEditing, englishParts]);
+  }, [isEnglishCourse, isThptCourse, isEditing, selectedCourse?.code, selectedCourseName, englishParts]);
 
   const {
     totalUploadedSize,
@@ -1137,9 +1144,9 @@ export const CreateQuizPage: React.FC = () => {
     handleRemoveFile,
     handleGenerateAI,
     handleToggleEnglishPart,
+    handleToggleEnglishSkill,
     handleChangeEnglishPartCount,
     handleApplyThptEnglishPreset,
-    handleApplyEnglishCertPreset,
     handleCopyPrompt,
     handleCopyBatchPrompt,
     handleImportJson,
@@ -1685,9 +1692,9 @@ export const CreateQuizPage: React.FC = () => {
           activeEnglishPartsCount={activeEnglishPartsCount}
           englishTotalQuestions={englishTotalQuestions}
           onToggleEnglishPart={handleToggleEnglishPart}
+          onToggleEnglishSkill={handleToggleEnglishSkill}
           onChangeEnglishPartCount={handleChangeEnglishPartCount}
           onApplyThptEnglishPreset={handleApplyThptEnglishPreset}
-          onApplyEnglishCertPreset={handleApplyEnglishCertPreset}
           quizFormat={quizFormat}
           setQuizFormat={setQuizFormat}
           questionCount={questionCount}

@@ -14,18 +14,20 @@ import {
   DEFAULT_TOEIC_LISTENING_PARTS,
   DEFAULT_VSTEP_ENGLISH_PARTS,
   DEFAULT_VSTEP_LISTENING_PARTS,
-  ENGLISH_PART_CONFIGS,
   generateQuizWithAI,
+  getEnglishCertificateConfigs,
   getEnglishPartsTotal,
   getPersonalGeminiKey,
   parseQuestionsFromRawJson,
   planQuizBatches,
   rebalanceMcqCorrectIndices,
   repairJsonWithAI,
+  resolveEnglishCertificateId,
   THPT_ENGLISH_PART_CONFIGS,
   type DifficultyRatios,
   type EnglishPartKey,
   type EnglishPartsSelection,
+  type EnglishSkillId,
   type PromptDifficulty,
   type QuizPurpose,
   type TrueFalseSubItemOption,
@@ -196,7 +198,18 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
     setError('');
   };
 
-  const activeEnglishConfigs = isThptCourse ? THPT_ENGLISH_PART_CONFIGS : ENGLISH_PART_CONFIGS;
+  const activeEnglishCertId = resolveEnglishCertificateId({
+    courseCode: selectedCourse?.code,
+    courseName: selectedCourseName,
+  });
+
+  const activeEnglishConfigs = useMemo(
+    () =>
+      isThptCourse
+        ? THPT_ENGLISH_PART_CONFIGS
+        : getEnglishCertificateConfigs(activeEnglishCertId),
+    [isThptCourse, activeEnglishCertId],
+  );
 
   const scopedEnglishParts = useMemo(() => {
     const out: EnglishPartsSelection = {};
@@ -254,6 +267,39 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
       ...prev,
       [key]: clamped,
     }));
+  };
+
+  const handleToggleEnglishSkill = (skill: EnglishSkillId) => {
+    if (isThptCourse) return;
+    const skillConfigs = getEnglishCertificateConfigs(activeEnglishCertId, skill);
+    if (skillConfigs.length === 0) return;
+
+    setEnglishParts((prev) => {
+      const isSkillActive = skillConfigs.some((c) => {
+        const val = Number(prev[c.key]);
+        return Number.isFinite(val) && val > 0;
+      });
+
+      if (isSkillActive) {
+        const otherSkillActive = activeEnglishConfigs.some((c) => {
+          if (c.skill === skill) return false;
+          const val = Number(prev[c.key]);
+          return Number.isFinite(val) && val > 0;
+        });
+        if (!otherSkillActive) return prev;
+        const next = { ...prev };
+        for (const c of skillConfigs) {
+          delete next[c.key];
+        }
+        return next;
+      }
+
+      const next = { ...prev };
+      for (const c of skillConfigs) {
+        next[c.key] = c.defaultCount;
+      }
+      return next;
+    });
   };
 
   const handleApplyThptEnglishPreset = () => {
@@ -525,6 +571,7 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
     handleRemoveFile,
     handleGenerateAI,
     handleToggleEnglishPart,
+    handleToggleEnglishSkill,
     handleChangeEnglishPartCount,
     handleApplyThptEnglishPreset,
     handleApplyEnglishCertPreset,
