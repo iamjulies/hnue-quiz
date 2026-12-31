@@ -15,8 +15,10 @@ import {
   formatShortAnswerKey,
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
+  hasSvgInQuestionOptions,
   isShortAnswerQuestion,
   isTrueFalseQuestion,
+  shouldLockOptionShuffle,
 } from '../../lib/scoring';
 import { MathChemRenderer } from '../MathChemRenderer';
 import { WrongBankPractice } from '../WrongBankPractice';
@@ -378,8 +380,13 @@ export const DashboardMistakesTab: React.FC<DashboardMistakesTabProps> = ({
                       </button>
                     )}
                   </div>
-                ) : (
-                  <div className="grid gap-2 sm:grid-cols-2">
+                ) : (() => {
+                  const optionsHaveSvg = hasSvgInQuestionOptions(question.options);
+                  const useThreeColGrid =
+                    (optionsHaveSvg && question.options.length === 3) ||
+                    (shouldLockOptionShuffle(question) && question.options.length === 3);
+                  return (
+                  <div className={`grid grid-cols-1 gap-2 ${useThreeColGrid ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                     {question.options.map((opt, idx) => {
                       const isRevealed = picked !== undefined;
                       const isCorrect = idx === question.correct_index;
@@ -392,6 +399,23 @@ export const DashboardMistakesTab: React.FC<DashboardMistakesTabProps> = ({
                         } else if (isPicked) {
                           cls = 'border-rose-500 bg-rose-50 dark:bg-rose-950/40';
                         }
+                      }
+                      if (optionsHaveSvg) {
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => onRevealMcq(question.id, idx)}
+                            className={`flex min-w-0 flex-col gap-1.5 rounded-xl border p-3 text-left text-sm leading-relaxed transition ${cls}`}
+                          >
+                            <div>
+                              <strong>{String.fromCharCode(65 + idx)}.</strong>
+                            </div>
+                            <div className="flex w-full flex-1 items-center justify-center">
+                              <MathChemRenderer content={opt} inline className="w-full" />
+                            </div>
+                          </button>
+                        );
                       }
                       return (
                         <button
@@ -406,7 +430,8 @@ export const DashboardMistakesTab: React.FC<DashboardMistakesTabProps> = ({
                       );
                     })}
                   </div>
-                )}
+                  );
+                })()}
 
                 {(isTf ? isTfRevealed : isShort ? isShortRevealed : picked !== undefined) &&
                   question.explanation && (

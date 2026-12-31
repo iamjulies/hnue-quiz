@@ -32,12 +32,14 @@ import {
   getNormalizedShortAnswers,
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
+  hasSvgInQuestionOptions,
   isEducationPsychCourseContext,
   isMatrixTheoryCourseContext,
   isThptCourseContext,
   isThptMathCourseContext,
   normalizeTrueFalseSelection,
   orderQuestionsByPartAndShuffle,
+  shouldLockOptionShuffle,
   type QuestionEvaluationResult,
 } from '../lib/scoring';
 import type { Attempt, AttemptAnswer, Question } from '../types/database';
@@ -1025,8 +1027,13 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                               );
                             })}
                           </div>
-                        ) : (
-                          <div className={`grid gap-2 ${/```svg\b|<svg\b/i.test(question.options.join('\n')) ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                        ) : (() => {
+                          const optionsHaveSvg = hasSvgInQuestionOptions(question.options);
+                          const useThreeColGrid =
+                            (optionsHaveSvg && question.options.length === 3) ||
+                            (shouldLockOptionShuffle(question) && question.options.length === 3);
+                          return (
+                          <div className={`grid grid-cols-1 gap-2 ${useThreeColGrid ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                             {question.options.map((opt, optIdx) => {
                               const isRightOpt = optIdx === question.correct_index;
                               const isPicked = selectedIndex !== null && optIdx === selectedIndex;
@@ -1046,12 +1053,23 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                                   key={optIdx}
                                   className={`flex flex-col justify-between gap-1.5 rounded-xl border p-3.5 text-sm leading-relaxed ${cardCls}`}
                                 >
-                                  <div className="min-w-0">
-                                    <strong className="mr-1.5">
-                                      {String.fromCharCode(65 + optIdx)}.
-                                    </strong>
-                                    <MathChemRenderer content={opt} inline />
-                                  </div>
+                                  {optionsHaveSvg ? (
+                                    <>
+                                      <div>
+                                        <strong>{String.fromCharCode(65 + optIdx)}.</strong>
+                                      </div>
+                                      <div className="flex w-full flex-1 items-center justify-center">
+                                        <MathChemRenderer content={opt} inline className="w-full" />
+                                      </div>
+                                    </>
+                                  ) : (
+                                    <div className="min-w-0">
+                                      <strong className="mr-1.5">
+                                        {String.fromCharCode(65 + optIdx)}.
+                                      </strong>
+                                      <MathChemRenderer content={opt} inline />
+                                    </div>
+                                  )}
                                   {(isPicked || isRightOpt) && (
                                     <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
                                       {isPicked && (
@@ -1076,7 +1094,8 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                               );
                             })}
                           </div>
-                        )}
+                          );
+                        })()}
 
                         {question.explanation?.trim() && (
                           <div className="mt-3 rounded-xl bg-indigo-50/60 p-3.5 text-sm leading-relaxed text-slate-700 dark:bg-indigo-950/30 dark:text-slate-300">

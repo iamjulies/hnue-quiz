@@ -741,11 +741,16 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
       ) : (() => {
         const optionsHaveSvg = hasSvgInQuestionOptions(activeQ.options);
         const useThreeColGrid =
-          optionsHaveSvg ||
+          (optionsHaveSvg && activeQ.optionOrder.length === 3) ||
           (shouldLockOptionShuffle(activeQ) && activeQ.optionOrder.length === 3);
+        const gridClassName = useThreeColGrid
+          ? 'grid grid-cols-1 gap-3 sm:grid-cols-3'
+          : optionsHaveSvg
+            ? 'grid grid-cols-1 gap-3 sm:grid-cols-2'
+            : 'space-y-3';
 
         return (
-        <div className={useThreeColGrid ? 'grid gap-3 sm:grid-cols-3' : 'space-y-3'}>
+        <div className={gridClassName}>
           {activeQ.optionOrder.map((origIdx, dispIdx) => {
             const isSelected = selectedOrig === origIdx;
             const isRight = origIdx === activeQ.correct_index;
@@ -795,11 +800,11 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
                       </span>
                     </div>
                     <div
-                      className={`w-full flex-1 ${
+                      className={`flex w-full flex-1 items-center justify-center ${
                         isEliminated && !showInstantFeedback ? 'opacity-40 grayscale' : ''
                       }`}
                     >
-                      <MathChemRenderer content={activeQ.options[origIdx]} inline />
+                      <MathChemRenderer content={activeQ.options[origIdx]} inline className="w-full" />
                     </div>
                   </button>
                   {!showInstantFeedback && onToggleEliminateOption && (

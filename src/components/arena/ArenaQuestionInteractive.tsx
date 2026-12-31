@@ -280,9 +280,10 @@ export const ArenaQuestionInteractive: React.FC<{
   const correctIdx = revealMode ? Number(question.correct_index ?? 0) : null;
 
   const optionsHaveSvg = question.options.some((opt) => /```svg\b|<svg\b/i.test(String(opt || '')));
+  const useThreeColGrid = optionsHaveSvg && question.options.length === 3;
 
   return (
-    <div className={`grid gap-3 ${optionsHaveSvg ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+    <div className={`grid grid-cols-1 gap-3 ${useThreeColGrid ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
       {question.options.map((opt, idx) => {
         const theme = KAHOOT_OPTION_THEMES[idx % KAHOOT_OPTION_THEMES.length];
         const isPicked = selectedIdx === idx;
@@ -315,6 +316,22 @@ export const ArenaQuestionInteractive: React.FC<{
             : 'border-indigo-500 bg-indigo-50 text-indigo-950 ring-2 ring-indigo-300 shadow-xs dark:border-indigo-400 dark:bg-indigo-950/70 dark:text-indigo-100';
         }
 
+        const badgeNode = (
+          <span
+            className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl text-xs font-black shadow-2xs ${
+              kahootCards
+                ? isPicked && !revealMode
+                  ? 'bg-white/25 text-current'
+                  : theme.badge
+                : isPicked && !revealMode
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'
+            }`}
+          >
+            {kahootCards ? theme.symbol : String.fromCharCode(65 + idx)}
+          </span>
+        );
+
         return (
           <button
             key={idx}
@@ -329,30 +346,35 @@ export const ArenaQuestionInteractive: React.FC<{
             }}
             className={`hnue-spring-btn relative flex flex-col justify-between gap-2 overflow-hidden rounded-2xl border p-4 text-left transition ${cardCls}`}
           >
-            <div className="flex items-start gap-3">
-              <span
-                className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl text-xs font-black shadow-2xs ${
-                  kahootCards
-                    ? isPicked && !revealMode
-                      ? 'bg-white/25 text-current'
-                      : theme.badge
-                    : isPicked && !revealMode
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'
-                }`}
-              >
-                {kahootCards ? theme.symbol : String.fromCharCode(65 + idx)}
-              </span>
-              <div className="min-w-0 flex-1 text-sm leading-relaxed font-semibold">
-                <MathChemRenderer content={opt} inline />
+            {optionsHaveSvg ? (
+              <>
+                <div className="flex w-full items-center justify-between gap-2">
+                  {badgeNode}
+                  {revealMode && isCorrect && (
+                    <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  )}
+                  {revealMode && isPicked && !isCorrect && (
+                    <XCircle className="h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400" />
+                  )}
+                </div>
+                <div className="flex w-full flex-1 items-center justify-center">
+                  <MathChemRenderer content={opt} inline className="w-full" />
+                </div>
+              </>
+            ) : (
+              <div className="flex items-start gap-3">
+                {badgeNode}
+                <div className="min-w-0 flex-1 text-sm leading-relaxed font-semibold">
+                  <MathChemRenderer content={opt} inline />
+                </div>
+                {revealMode && isCorrect && (
+                  <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                )}
+                {revealMode && isPicked && !isCorrect && (
+                  <XCircle className="h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400" />
+                )}
               </div>
-              {revealMode && isCorrect && (
-                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              )}
-              {revealMode && isPicked && !isCorrect && (
-                <XCircle className="h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400" />
-              )}
-            </div>
+            )}
             {revealMode && roundDistribution && (
               <div className="mt-1 space-y-1">
                 <div className="flex items-center justify-between text-[11px] font-bold opacity-80">

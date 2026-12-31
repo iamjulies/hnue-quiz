@@ -10,6 +10,7 @@ import {
   getNormalizedMatchItems,
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
+  hasSvgInQuestionOptions,
   isDropdownMatchQuestion,
   isEducationPsychCourseContext,
   isMultiSelectQuestion,
@@ -18,6 +19,7 @@ import {
   isTrueFalseQuestion,
   normalizeTrueFalseSelection,
   sanitizeShortAnswerInput,
+  shouldLockOptionShuffle,
 } from '../lib/scoring';
 import { CustomSelect } from './CustomSelect';
 import { MathChemRenderer } from './MathChemRenderer';
@@ -555,8 +557,13 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
               </div>
             )}
           </div>
-        ) : (
-          <div className="grid gap-2.5 sm:grid-cols-2">
+        ) : (() => {
+          const optionsHaveSvg = hasSvgInQuestionOptions(activeQ.options);
+          const useThreeColGrid =
+            (optionsHaveSvg && activeItem.optionOrder.length === 3) ||
+            (shouldLockOptionShuffle(activeQ) && activeItem.optionOrder.length === 3);
+          return (
+          <div className={`grid grid-cols-1 gap-2.5 ${useThreeColGrid ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
             {activeItem.optionOrder.map((origIdx, dispIdx) => {
               const isPicked = pickedOrig === origIdx;
               const isCorrectOpt = origIdx === activeQ.correct_index;
@@ -575,6 +582,25 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
                 }
               }
 
+              if (optionsHaveSvg) {
+                return (
+                  <button
+                    key={origIdx}
+                    type="button"
+                    disabled={isAnswered}
+                    onClick={() => handlePickOption(origIdx)}
+                    className={`flex min-w-0 flex-col gap-1.5 rounded-xl border p-3 text-left text-sm leading-relaxed transition ${cls}`}
+                  >
+                    <div>
+                      <strong>{String.fromCharCode(65 + dispIdx)}.</strong>
+                    </div>
+                    <div className="flex w-full flex-1 items-center justify-center">
+                      <MathChemRenderer content={activeQ.options[origIdx]} inline className="w-full" />
+                    </div>
+                  </button>
+                );
+              }
+
               return (
                 <button
                   key={origIdx}
@@ -589,7 +615,8 @@ export const WrongBankPractice: React.FC<WrongBankPracticeProps> = ({
               );
             })}
           </div>
-        )}
+          );
+        })()}
 
         {isAnswered && (
           <div className="mt-4 space-y-3">

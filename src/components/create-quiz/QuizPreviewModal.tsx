@@ -8,7 +8,9 @@ import {
   getNormalizedShortAnswers,
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
+  hasSvgInQuestionOptions,
   orderQuestionsByPartAndShuffle,
+  shouldLockOptionShuffle,
 } from '../../lib/scoring';
 import type { DraftQuestion } from '../../types/database';
 import { MathChemRenderer } from '../MathChemRenderer';
@@ -233,26 +235,46 @@ export const QuizPreviewModal: React.FC<QuizPreviewModalProps> = ({
                 );
               })}
             </div>
-          ) : (
-            <div className="grid gap-2 sm:grid-cols-2">
-              {q.options.map((opt, oIdx) => {
-                const isCorrect = showAnswers && q.correct_index === oIdx;
-                return (
-                  <div
-                    key={oIdx}
-                    className={`rounded-xl border px-3 py-2 text-xs leading-relaxed ${
-                      isCorrect
-                        ? 'border-emerald-500 bg-emerald-50/70 font-semibold text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-100'
-                        : 'border-slate-200 bg-slate-50/50 text-slate-700 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-200'
-                    }`}
-                  >
-                    <strong className="mr-1.5">{String.fromCharCode(65 + oIdx)}.</strong>
-                    <MathChemRenderer content={opt} inline />
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          ) : (() => {
+            const optionsHaveSvg = hasSvgInQuestionOptions(q.options);
+            const useThreeColGrid =
+              (optionsHaveSvg && q.options.length === 3) ||
+              (shouldLockOptionShuffle(q) && q.options.length === 3);
+            return (
+              <div className={`grid grid-cols-1 gap-2 ${useThreeColGrid ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                {q.options.map((opt, oIdx) => {
+                  const isCorrect = showAnswers && q.correct_index === oIdx;
+                  const optCls = isCorrect
+                    ? 'border-emerald-500 bg-emerald-50/70 font-semibold text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-100'
+                    : 'border-slate-200 bg-slate-50/50 text-slate-700 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-200';
+                  if (optionsHaveSvg) {
+                    return (
+                      <div
+                        key={oIdx}
+                        className={`flex flex-col gap-1.5 rounded-xl border p-2.5 text-xs leading-relaxed ${optCls}`}
+                      >
+                        <div>
+                          <strong>{String.fromCharCode(65 + oIdx)}.</strong>
+                        </div>
+                        <div className="flex w-full flex-1 items-center justify-center">
+                          <MathChemRenderer content={opt} inline className="w-full" />
+                        </div>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div
+                      key={oIdx}
+                      className={`rounded-xl border px-3 py-2 text-xs leading-relaxed ${optCls}`}
+                    >
+                      <strong className="mr-1.5">{String.fromCharCode(65 + oIdx)}.</strong>
+                      <MathChemRenderer content={opt} inline />
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
 
           {showAnswers && q.explanation?.trim() && (
             <div className="border-t border-slate-100 pt-2 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:text-slate-300">

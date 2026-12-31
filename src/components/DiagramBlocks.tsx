@@ -133,7 +133,7 @@ export const SanitizedSvgBlock: React.FC<{ svg: string; compact?: boolean }> = (
     <div
       className={
         compact
-          ? 'mt-1.5 w-full overflow-x-auto rounded-lg border border-slate-200/80 bg-white/95 p-2 text-slate-900 dark:border-slate-700/80 dark:bg-slate-900/95 dark:text-slate-100 print:border-slate-400 print:bg-white print:p-1.5 print:text-slate-900'
+          ? 'mt-1.5 flex w-full items-center justify-center overflow-x-auto rounded-lg border border-slate-200/80 bg-white/95 p-2 text-slate-900 dark:border-slate-700/80 dark:bg-slate-900/95 dark:text-slate-100 print:border-slate-400 print:bg-white print:p-1.5 print:text-slate-900'
           : 'my-3 overflow-x-auto rounded-xl border border-slate-200 bg-white p-3 text-slate-900 shadow-xs dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-100 print:border-slate-300 print:bg-white print:text-slate-900 print:shadow-none'
       }
       dangerouslySetInnerHTML={{ __html: sanitized }}

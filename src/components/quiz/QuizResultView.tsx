@@ -25,11 +25,13 @@ import {
   getNormalizedMatchItems,
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
+  hasSvgInQuestionOptions,
   isDropdownMatchQuestion,
   isMultiSelectQuestion,
   isShortAnswerQuestion,
   isTrueFalseQuestion,
   normalizeTrueFalseSelection,
+  shouldLockOptionShuffle,
   type SessionScoreSummary,
 } from '../../lib/scoring';
 import { hasAudioBlockInPassage } from '../../lib/listeningAudio';
@@ -1253,8 +1255,13 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                       );
                     })}
                   </div>
-                ) : (
-                  <div className={`grid gap-2 ${/```svg\b|<svg\b/i.test(q.options.join('\n')) ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                ) : (() => {
+                  const optionsHaveSvg = hasSvgInQuestionOptions(q.options);
+                  const useThreeColGrid =
+                    (optionsHaveSvg && q.optionOrder.length === 3) ||
+                    (shouldLockOptionShuffle(q) && q.optionOrder.length === 3);
+                  return (
+                  <div className={`grid grid-cols-1 gap-2 ${useThreeColGrid ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                     {q.optionOrder.map((origIdx, dispIdx) => {
                       const isRightOpt = origIdx === q.correct_index;
                       const isPicked = origIdx === selectedOrig;
@@ -1268,6 +1275,22 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                           'border-rose-500 bg-rose-50 text-rose-950 dark:bg-rose-950/40 dark:text-rose-100';
                       }
 
+                      if (optionsHaveSvg) {
+                        return (
+                          <div
+                            key={dispIdx}
+                            className={`cambridge-option flex min-w-0 flex-col gap-1.5 rounded-xl border p-3 text-sm leading-relaxed ${cls}`}
+                          >
+                            <div>
+                              <strong>{String.fromCharCode(65 + dispIdx)}.</strong>
+                            </div>
+                            <div className="flex w-full flex-1 items-center justify-center">
+                              <MathChemRenderer content={q.options[origIdx]} inline className="w-full" />
+                            </div>
+                          </div>
+                        );
+                      }
+
                       return (
                         <div
                           key={dispIdx}
@@ -1279,7 +1302,8 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
                       );
                     })}
                   </div>
-                )}
+                  );
+                })()}
 
                 {q.explanation && (
                   <div className="cambridge-explanation mt-3 rounded-xl bg-slate-50 p-4 text-sm leading-relaxed text-slate-700 dark:bg-slate-950 dark:text-slate-300">

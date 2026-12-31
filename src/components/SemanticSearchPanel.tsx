@@ -29,6 +29,7 @@ import { cfArena, cfSemantic, type SemanticSearchHit } from '../lib/cfDataApi';
 import { getCourseColor } from '../lib/courseColors';
 import { formatGradeLevelLabel, matchesStudyTrackCourse, useStudyTrack } from '../lib/studyTrack';
 import { parseQuizDescription } from '../lib/quizReferenceNote';
+import { hasSvgInQuestionOptions } from '../lib/scoring';
 import type { Difficulty } from '../types/database';
 import { CourseArtwork } from './CourseArtwork';
 import { MathChemRenderer } from './MathChemRenderer';
@@ -665,21 +666,38 @@ export const SemanticSearchPanel: React.FC<SemanticSearchPanelProps> = ({
                           <MathChemRenderer
                             content={previewHit.fullContent || previewHit.snippet}
                           />
-                          {Array.isArray(previewHit.options) && previewHit.options.length > 0 && (
-                            <div className="mt-3 grid gap-1.5 border-t border-amber-200/70 pt-3 sm:grid-cols-2 dark:border-amber-800/50">
+                          {Array.isArray(previewHit.options) && previewHit.options.length > 0 && (() => {
+                            const optionsHaveSvg = hasSvgInQuestionOptions(previewHit.options);
+                            const useThreeColGrid =
+                              optionsHaveSvg && previewHit.options.length === 3;
+                            return (
+                            <div
+                              className={`mt-3 grid grid-cols-1 gap-1.5 border-t border-amber-200/70 pt-3 dark:border-amber-800/50 ${
+                                useThreeColGrid ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+                              }`}
+                            >
                               {previewHit.options.map((opt, idx) => (
                                 <div
                                   key={idx}
-                                  className="rounded-xl border border-amber-200/70 bg-white/85 px-3 py-1.5 text-xs text-slate-700 dark:border-amber-800/50 dark:bg-slate-900/80 dark:text-slate-200"
+                                  className={`rounded-xl border border-amber-200/70 bg-white/85 px-3 py-1.5 text-xs text-slate-700 dark:border-amber-800/50 dark:bg-slate-900/80 dark:text-slate-200 ${
+                                    optionsHaveSvg ? 'flex flex-col gap-1.5 p-2.5' : ''
+                                  }`}
                                 >
                                   <span className="mr-1.5 font-bold text-amber-700 dark:text-amber-400">
                                     {String.fromCharCode(65 + idx)}.
                                   </span>
-                                  <MathChemRenderer content={opt} inline />
+                                  {optionsHaveSvg ? (
+                                    <div className="flex w-full flex-1 items-center justify-center">
+                                      <MathChemRenderer content={opt} inline className="w-full" />
+                                    </div>
+                                  ) : (
+                                    <MathChemRenderer content={opt} inline />
+                                  )}
                                 </div>
                               ))}
                             </div>
-                          )}
+                            );
+                          })()}
                         </div>
                       </div>
                     )}

@@ -28,7 +28,9 @@ import {
   getNormalizedCorrectIndices,
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
+  hasSvgInQuestionOptions,
   hasSvgMarkup,
+  shouldLockOptionShuffle,
   TRUE_FALSE_MAX_SUB_ITEMS,
   TRUE_FALSE_MIN_SUB_ITEMS,
 } from '../../lib/scoring';
@@ -729,23 +731,46 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                 );
               })}
             </div>
-          ) : (
-            <div className="grid gap-2 sm:grid-cols-2">
-              {q.options.map((opt, oIdx) => (
-                <div
-                  key={oIdx}
-                  className={`rounded-xl border p-3 text-sm leading-relaxed ${
+          ) : (() => {
+            const optionsHaveSvg = hasSvgInQuestionOptions(q.options);
+            const useThreeColGrid =
+              (optionsHaveSvg && q.options.length === 3) ||
+              (shouldLockOptionShuffle(q) && q.options.length === 3);
+            return (
+              <div className={`grid grid-cols-1 gap-2 ${useThreeColGrid ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                {q.options.map((opt, oIdx) => {
+                  const optCls =
                     q.correct_index === oIdx
                       ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30'
-                      : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
-                  }`}
-                >
-                  <strong className="mr-1.5">{String.fromCharCode(65 + oIdx)}.</strong>
-                  <MathChemRenderer content={opt} inline />
-                </div>
-              ))}
-            </div>
-          )}
+                      : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900';
+                  if (optionsHaveSvg) {
+                    return (
+                      <div
+                        key={oIdx}
+                        className={`flex flex-col gap-1.5 rounded-xl border p-3 text-sm leading-relaxed ${optCls}`}
+                      >
+                        <div>
+                          <strong>{String.fromCharCode(65 + oIdx)}.</strong>
+                        </div>
+                        <div className="flex w-full flex-1 items-center justify-center">
+                          <MathChemRenderer content={opt} inline className="w-full" />
+                        </div>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div
+                      key={oIdx}
+                      className={`rounded-xl border p-3 text-sm leading-relaxed ${optCls}`}
+                    >
+                      <strong className="mr-1.5">{String.fromCharCode(65 + oIdx)}.</strong>
+                      <MathChemRenderer content={opt} inline />
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
           {q.explanation && (
             <div className="border-t border-slate-200 pt-2.5 text-sm leading-relaxed text-slate-600 dark:border-slate-800 dark:text-slate-300">
               <strong>Giải thích: </strong>

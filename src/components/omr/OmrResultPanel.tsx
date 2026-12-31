@@ -26,11 +26,13 @@ import {
   getNormalizedShortAnswers,
   getNormalizedTrueFalseAnswers,
   getTrueFalseSubLabel,
+  hasSvgInQuestionOptions,
   isDropdownMatchQuestion,
   isMultiSelectQuestion,
   isShortAnswerQuestion,
   isTrueFalseQuestion,
   normalizeTrueFalseSelection,
+  shouldLockOptionShuffle,
   type summarizeSessionResults,
 } from '../../lib/scoring';
 import type { Question, Quiz, TrueFalseSelectionTuple } from '../../types/database';
@@ -784,8 +786,13 @@ export const OmrResultPanel: React.FC<OmrResultPanelProps> = ({
                     )}
                   </div>
                 </div>
-              ) : (
-                <div className="grid gap-2 sm:grid-cols-2">
+              ) : (() => {
+                const optionsHaveSvg = hasSvgInQuestionOptions(q.options);
+                const useThreeColGrid =
+                  (optionsHaveSvg && q.options.length === 3) ||
+                  (shouldLockOptionShuffle(q) && q.options.length === 3);
+                return (
+                <div className={`grid grid-cols-1 gap-2 ${useThreeColGrid ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                   {q.options.map((opt, optIdx) => {
                     const isRightOpt = optIdx === q.correct_index;
                     const isPicked = optIdx === picked;
@@ -799,6 +806,22 @@ export const OmrResultPanel: React.FC<OmrResultPanelProps> = ({
                         'border-rose-500 bg-rose-50 text-rose-950 dark:bg-rose-950/40 dark:text-rose-100';
                     }
 
+                    if (optionsHaveSvg) {
+                      return (
+                        <div
+                          key={optIdx}
+                          className={`cambridge-option flex min-w-0 flex-col gap-1.5 rounded-xl border p-3 text-sm leading-relaxed ${cls}`}
+                        >
+                          <div>
+                            <strong>{String.fromCharCode(65 + optIdx)}.</strong>
+                          </div>
+                          <div className="flex w-full flex-1 items-center justify-center">
+                            <MathChemRenderer content={opt} inline className="w-full" />
+                          </div>
+                        </div>
+                      );
+                    }
+
                     return (
                       <div
                         key={optIdx}
@@ -810,7 +833,8 @@ export const OmrResultPanel: React.FC<OmrResultPanelProps> = ({
                     );
                   })}
                 </div>
-              )}
+                );
+              })()}
 
               {q.explanation && (
                 <div className="cambridge-explanation mt-3 rounded-xl bg-slate-50 p-4 text-sm leading-relaxed text-slate-700 dark:bg-slate-950 dark:text-slate-300">
