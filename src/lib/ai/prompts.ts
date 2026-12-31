@@ -1487,8 +1487,16 @@ export interface QuizBatchPlan {
 }
 
 export const BATCH_TARGET_SIZE = 40;
+export const AZURE_BATCH_TARGET_SIZE = 12;
 
-export function planQuizBatches(params: GenerateQuizParams): QuizBatchPlan[] {
+export function planQuizBatches(
+  params: GenerateQuizParams,
+  options?: { maxBatchSize?: number },
+): QuizBatchPlan[] {
+  const batchTarget = Math.max(
+    5,
+    Math.min(BATCH_TARGET_SIZE, Math.round(options?.maxBatchSize ?? BATCH_TARGET_SIZE)),
+  );
   const profile = detectPromptProfile(params.courseName, params.topic, params);
   const sanitizedParts = sanitizeEnglishParts(params.englishParts);
   const partsTotal = getEnglishPartsTotal(sanitizedParts);
@@ -1505,7 +1513,7 @@ export function planQuizBatches(params: GenerateQuizParams): QuizBatchPlan[] {
   const effectiveTotal =
     profile === 'english' && partsTotal > 0 ? partsTotal : resolved.totalCount;
 
-  if (effectiveTotal <= 40) {
+  if (effectiveTotal <= batchTarget) {
     return [
       {
         index: 0,
@@ -1539,7 +1547,7 @@ export function planQuizBatches(params: GenerateQuizParams): QuizBatchPlan[] {
     },
   ) => {
     if (count <= 0) return;
-    const chunks = Math.max(1, Math.ceil(count / BATCH_TARGET_SIZE));
+    const chunks = Math.max(1, Math.ceil(count / batchTarget));
     const base = Math.floor(count / chunks);
     let rem = count % chunks;
     for (let i = 0; i < chunks; i++) {
@@ -1565,26 +1573,8 @@ export function planQuizBatches(params: GenerateQuizParams): QuizBatchPlan[] {
     );
     let currentParts: EnglishPartsSelection = {};
     let currentSum = 0;
-    for (const [k, v] of entries) {
-      if (currentSum > 0 && currentSum + v > 40) {
-        rawSlices.push({
-          label: `${currentSum} câu Tiếng Anh`,
-          questionCount: currentSum,
-          quizFormat: 'mcq_only',
-          mcqCount: currentSum,
-          trueFalseCount: 0,
-          shortAnswerCount: 0,
-          multiSelectCount: 0,
-          dropdownMatchCount: 0,
-          englishParts: currentParts,
-        });
-        currentParts = {};
-        currentSum = 0;
-      }
-      currentParts[k] = v;
-      currentSum += v;
-    }
-    if (currentSum > 0) {
+    const flushEnglishSlice = () => {
+      if (currentSum <= 0) return;
       rawSlices.push({
         label: `${currentSum} câu Tiếng Anh`,
         questionCount: currentSum,
@@ -1596,7 +1586,40 @@ export function planQuizBatches(params: GenerateQuizParams): QuizBatchPlan[] {
         dropdownMatchCount: 0,
         englishParts: currentParts,
       });
+      currentParts = {};
+      currentSum = 0;
+    };
+
+    for (const [k, v] of entries) {
+      if (v > batchTarget) {
+        flushEnglishSlice();
+        const chunks = Math.max(1, Math.ceil(v / batchTarget));
+        const base = Math.floor(v / chunks);
+        let rem = v % chunks;
+        for (let i = 0; i < chunks; i++) {
+          const c = base + (rem > 0 ? 1 : 0);
+          if (rem > 0) rem -= 1;
+          rawSlices.push({
+            label: `${c} câu Tiếng Anh`,
+            questionCount: c,
+            quizFormat: 'mcq_only',
+            mcqCount: c,
+            trueFalseCount: 0,
+            shortAnswerCount: 0,
+            multiSelectCount: 0,
+            dropdownMatchCount: 0,
+            englishParts: { [k]: c },
+          });
+        }
+        continue;
+      }
+      if (currentSum > 0 && currentSum + v > batchTarget) {
+        flushEnglishSlice();
+      }
+      currentParts[k] = v;
+      currentSum += v;
     }
+    flushEnglishSlice();
   } else {
     pushChunked(resolved.mcqCount, 'mcq_only', 'MCQ', (c) => ({ mcq: c, tf: 0, short: 0 }));
     pushChunked(resolved.trueFalseCount, 'true_false_only', 'Đúng/Sai', (c) => ({

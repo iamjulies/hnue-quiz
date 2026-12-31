@@ -25,6 +25,7 @@ import {
 } from './courseProfiles';
 import {
   applyBatchToQuizParams,
+  AZURE_BATCH_TARGET_SIZE,
   buildQuizSystemInstruction,
   planQuizBatches,
   resolveQuizFormatCounts,
@@ -1288,7 +1289,10 @@ export async function generateQuizWithAI(
 }> {
   const personalKey = getPersonalGeminiKey();
   const provider: AiProviderMode = params.aiProvider || (personalKey ? 'gemini' : 'azure');
-  const batches = planQuizBatches(params);
+  const batches = planQuizBatches(
+    params,
+    provider === 'azure' ? { maxBatchSize: AZURE_BATCH_TARGET_SIZE } : undefined,
+  );
 
   const runSingleBatch = async (
     batchParams: GenerateQuizParams,

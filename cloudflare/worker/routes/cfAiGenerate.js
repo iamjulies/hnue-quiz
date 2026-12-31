@@ -13,7 +13,7 @@ const DEFAULT_ADMIN_MODELS = ['gpt-5.4-nano', 'gpt-5.4-mini', 'gpt-5-mini', 'gpt
 
 const MAX_PROMPT_CHARS = 110_000;
 const MAX_INSTRUCTIONS_CHARS = 35_000;
-const AZURE_REQUEST_TIMEOUT_MS = 50_000;
+const AZURE_REQUEST_TIMEOUT_MS = 120_000;
 
 function parseAllowedModels(env) {
   const raw =
@@ -125,8 +125,9 @@ async function callAzureFoundryResponses({
 }) {
   const url = `${endpoint}/openai/v1/responses`;
   const wantsJsonFormat = Boolean(jsonMode && /json/i.test(`${instructions}\n${prompt}`));
+  const isGpt5Family = /^gpt-5/i.test(model);
 
-  const attemptCall = async (useJsonFormat) => {
+  const attemptCall = async (useJsonFormat, useReasoningEffort) => {
     const body = {
       model,
       input: prompt,
@@ -134,6 +135,9 @@ async function callAzureFoundryResponses({
     };
     if (instructions) {
       body.instructions = instructions;
+    }
+    if (useReasoningEffort) {
+      body.reasoning = { effort: 'low' };
     }
     if (useJsonFormat) {
       body.text = { format: { type: 'json_object' } };
@@ -177,17 +181,32 @@ async function callAzureFoundryResponses({
         modelUsed: typeof payload?.model === 'string' && payload.model.trim() ? payload.model : model,
         usage: payload?.usage ?? null,
       };
+    } catch (err) {
+      if (
+        err &&
+        typeof err === 'object' &&
+        (err.name === 'AbortError' ||
+          (typeof err.message === 'string' && /aborted/i.test(err.message)))
+      ) {
+        const timeoutErr = new Error(
+          'Timeout khi chờ Azure AI phản hồi (> 120s). Hãy giảm số câu mỗi lượt hoặc thử lại.',
+        );
+        timeoutErr.status = 504;
+        timeoutErr.code = 'AZURE_TIMEOUT';
+        throw timeoutErr;
+      }
+      throw err;
     } finally {
       clearTimeout(timerId);
     }
   };
 
   try {
-    return await attemptCall(wantsJsonFormat);
+    return await attemptCall(wantsJsonFormat, isGpt5Family);
   } catch (err) {
-    // Some Foundry models reject `text.format` even though they output valid JSON in prose.
-    if (wantsJsonFormat && err && typeof err === 'object' && err.status === 400) {
-      return await attemptCall(false);
+    // Some Foundry models reject `text.format` or `reasoning` with HTTP 400; retry safely without optional flags.
+    if (err && typeof err === 'object' && err.status === 400 && (wantsJsonFormat || isGpt5Family)) {
+      return await attemptCall(false, false);
     }
     throw err;
   }
@@ -215,10 +234,10 @@ export async function handleCfAiGenerate(request, env, userId, authUser, method)
   const burstRl = await checkKvRateLimit(env, {
     scope: hasPremium ? 'ai_generate_admin_burst' : 'ai_generate_burst',
     key: userId,
-    limit: hasPremium ? 60 : 5,
+    limit: hasPremium ? 60 : 8,
     windowSeconds: 600,
     message:
-      'Bạn đã gửi quá 5 yêu cầu AI Server trong 10 phút. Vui lòng đợi ít phút hoặc chuyển sang tab Copy Prompt.',
+      'Bạn đã gửi quá 8 yêu cầu AI Server trong 10 phút. Vui lòng đợi ít phút hoặc chuyển sang tab Copy Prompt.',
   });
   if (!burstRl.allowed) {
     return rateLimitResponse(burstRl);
@@ -315,7 +334,9 @@ export async function handleCfAiGenerate(request, env, userId, authUser, method)
     lastError && typeof lastError === 'object' && typeof lastError.status === 'number'
       ? lastError.status === 429
         ? 429
-        : 502
+        : lastError.status === 504
+          ? 504
+          : 502
       : 502;
   const errMsg =
     lastError instanceof Error && lastError.message

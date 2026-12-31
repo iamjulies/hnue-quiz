@@ -3,6 +3,7 @@ import type React from 'react';
 import {
   ALL_ENGLISH_PART_CONFIGS,
   applyBatchToQuizParams,
+  AZURE_BATCH_TARGET_SIZE,
   buildConvertRawQuizPrompt,
   buildCopyPastePrompt,
   DEFAULT_ENGLISH_PARTS,
@@ -498,6 +499,10 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
     explanationMode: convertExplanationMode,
   });
   const promptBatches = planQuizBatches(promptParams);
+  const aiRequestBatchCount = planQuizBatches(
+    promptParams,
+    aiProvider === 'azure' ? { maxBatchSize: AZURE_BATCH_TARGET_SIZE } : undefined,
+  ).length;
   const batchPrompts =
     promptBatches.length > 1
       ? promptBatches.map((b) => buildCopyPastePrompt(applyBatchToQuizParams(promptParams, b)))
@@ -601,6 +606,7 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
     promptText,
     convertPromptText,
     promptBatches,
+    aiRequestBatchCount,
     batchPrompts,
     handleFileUpload,
     handleRemoveFile,

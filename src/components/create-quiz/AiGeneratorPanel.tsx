@@ -130,6 +130,7 @@ interface AiGeneratorPanelProps {
   isAdmin?: boolean;
   promptText: string;
   promptBatches?: QuizBatchPlan[];
+  aiBatchCount?: number;
   batchPrompts?: string[];
   copiedPrompt: boolean;
   onCopyPrompt: () => void;
@@ -221,6 +222,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
   isAdmin = false,
   promptText,
   promptBatches = [],
+  aiBatchCount = 1,
   batchPrompts = [],
   copiedPrompt,
   onCopyPrompt,
@@ -1861,11 +1863,13 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                     ? aiBatchProgress
                       ? `Đang tạo lượt ${aiBatchProgress.current}/${aiBatchProgress.total} (${aiBatchProgress.label})... (${elapsedSeconds}s)`
                       : `Đang phân tích tài liệu & soạn đề... (${elapsedSeconds}s)`
-                    : totalRequestedQuestions > 25
-                      ? `Tạo ${totalRequestedQuestions} câu (chia ${Math.max(2, promptBatches.length)} lượt)`
-                      : aiProvider === 'azure'
-                        ? 'Tạo câu hỏi bằng Azure AI'
-                        : 'Tạo câu hỏi bằng Gemini AI'}
+                    : aiProvider === 'azure' && aiBatchCount > 1
+                      ? `Tạo ${totalRequestedQuestions} câu bằng Azure AI (chia ${aiBatchCount} lượt)`
+                      : totalRequestedQuestions > 25
+                        ? `Tạo ${totalRequestedQuestions} câu (chia ${Math.max(2, promptBatches.length)} lượt)`
+                        : aiProvider === 'azure'
+                          ? 'Tạo câu hỏi bằng Azure AI'
+                          : 'Tạo câu hỏi bằng Gemini AI'}
                 </button>
               </div>
 

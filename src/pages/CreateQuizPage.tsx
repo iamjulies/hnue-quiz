@@ -1147,6 +1147,7 @@ export const CreateQuizPage: React.FC = () => {
     promptText,
     convertPromptText,
     promptBatches,
+    aiRequestBatchCount,
     batchPrompts,
     handleFileUpload,
     handleRemoveFile,
@@ -1899,6 +1900,7 @@ export const CreateQuizPage: React.FC = () => {
           isAdmin={canUsePremiumAi}
           promptText={promptText}
           promptBatches={promptBatches}
+          aiBatchCount={aiRequestBatchCount}
           batchPrompts={batchPrompts}
           copiedPrompt={copiedPrompt}
           onCopyPrompt={handleCopyPrompt}
