@@ -112,7 +112,7 @@ export async function handleCfAiImage(request, env, userId, method) {
   try {
     aiResult = await env.AI.run(AI_IMAGE_MODEL, {
       prompt: cleanPrompt,
-      num_steps: AI_IMAGE_NUM_STEPS,
+      steps: AI_IMAGE_NUM_STEPS,
     });
   } catch (err) {
     return jsonResponse(
