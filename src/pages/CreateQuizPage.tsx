@@ -1316,10 +1316,14 @@ export const CreateQuizPage: React.FC = () => {
     setAiStatus('');
     setGeneratingPart1ImagesBatch(true);
     const totalImages = pendingPart1ImageTargets.reduce((s, t) => s + t.optionIndices.length, 0);
-    let completed = 0;
+    let attempted = 0;
+    let succeeded = 0;
+    const blockedLabels: string[] = [];
+    const errorLabels: string[] = [];
+    let fatalErrorMsg = '';
     try {
       pushDiscreteUndoCheckpoint();
-      for (const target of pendingPart1ImageTargets) {
+      outer: for (const target of pendingPart1ImageTargets) {
         const currentQ = questions.find((item) => item.tempId === target.tempId);
         if (!currentQ) continue;
         const workingImages: (string | null)[] = currentQ.options.map(
@@ -1328,28 +1332,69 @@ export const CreateQuizPage: React.FC = () => {
         for (const optIdx of target.optionIndices) {
           const promptText = (currentQ.option_image_prompts?.[optIdx] || '').trim();
           if (!promptText || workingImages[optIdx]?.trim()) continue;
-          completed += 1;
+          attempted += 1;
           const letter = String.fromCharCode(65 + optIdx);
+          const itemLabel = `Câu ${target.qNum} (${letter})`;
           setPart1ImageBatchProgress(
-            `Đang vẽ tranh AI (${completed}/${totalImages}) — Câu ${target.qNum} (${letter})...`,
+            `Đang vẽ tranh AI (${attempted}/${totalImages}) — ${itemLabel}...`,
           );
-          const res = await cfAiImage.generate({ prompt: promptText });
-          workingImages[optIdx] = res.url;
-          const snapshotImages = [...workingImages];
-          setQuestions((prev) =>
-            prev.map((qItem) =>
-              qItem.tempId === target.tempId ? { ...qItem, option_images: snapshotImages } : qItem,
-            ),
-          );
+          try {
+            const res = await cfAiImage.generate({ prompt: promptText });
+            workingImages[optIdx] = res.url;
+            succeeded += 1;
+            const snapshotImages = [...workingImages];
+            setQuestions((prev) =>
+              prev.map((qItem) =>
+                qItem.tempId === target.tempId
+                  ? { ...qItem, option_images: snapshotImages }
+                  : qItem,
+              ),
+            );
+          } catch (imgErr) {
+            const cfErr = imgErr as Error & { code?: string; status?: number };
+            if (cfErr.status === 401 || cfErr.status === 429) {
+              fatalErrorMsg = cfErr.message || 'Phiên đăng nhập hoặc giới hạn tạo ảnh bị gián đoạn.';
+              break outer;
+            }
+            const errStr = cfErr.message || '';
+            if (cfErr.code === 'NSFW_FILTERED' || cfErr.status === 422 || /8007|nsfw/i.test(errStr)) {
+              blockedLabels.push(itemLabel);
+            } else {
+              errorLabels.push(`${itemLabel}${errStr ? `: ${errStr}` : ''}`);
+            }
+          }
         }
       }
-      setAiStatus(
-        `Đã vẽ & gắn xong ${completed} tranh minh họa PET Part 1 bằng Workers AI!`,
-      );
+
+      const failedCount = blockedLabels.length + errorLabels.length;
+      if (fatalErrorMsg) {
+        setError(
+          `Đã dừng sớm (đã vẽ ${succeeded}/${totalImages} tranh): ${fatalErrorMsg}`,
+        );
+      } else if (failedCount === 0) {
+        setAiStatus(
+          `Đã vẽ & gắn xong ${succeeded}/${totalImages} tranh minh họa PET Part 1 bằng Workers AI!`,
+        );
+      } else {
+        const parts: string[] = [];
+        if (blockedLabels.length > 0) {
+          parts.push(
+            `${blockedLabels.length} tranh bị bộ lọc an toàn chặn (${blockedLabels.join(', ')})`,
+          );
+        }
+        if (errorLabels.length > 0) {
+          parts.push(`${errorLabels.length} tranh gặp lỗi (${errorLabels.join('; ')})`);
+        }
+        const summary = `Đã vẽ ${succeeded}/${totalImages} tranh (${parts.join('; ')} — giữ nguyên SVG fallback hoặc sửa mô tả để vẽ lại).`;
+        if (succeeded > 0) {
+          setAiStatus(summary);
+        }
+        setError(summary);
+      }
     } catch (err) {
       setError(
         err instanceof Error
-          ? `Lỗi khi vẽ hàng loạt tranh Part 1 (đã lưu ${completed}/${totalImages} tranh trước đó): ${err.message}`
+          ? `Lỗi khi vẽ hàng loạt tranh Part 1 (đã lưu ${succeeded}/${totalImages} tranh trước đó): ${err.message}`
           : 'Không thể vẽ hàng loạt tranh Part 1 lúc này.',
       );
     } finally {

@@ -197,21 +197,54 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
 
     setAiImageError(null);
     setDrawingAiImages(true);
+    let succeeded = 0;
+    const blockedLetters: string[] = [];
+    const failedNotes: string[] = [];
     try {
       const workingImages = [...currentImages];
       for (let step = 0; step < indicesToDraw.length; step += 1) {
         const optIdx = indicesToDraw[step];
         const promptText = (prompts[optIdx] || '').trim();
         if (!promptText) continue;
+        const letter = String.fromCharCode(65 + optIdx);
         setDrawingOptionIdx(optIdx);
         setDrawingProgressText(
           indicesToDraw.length > 1
-            ? `Đang vẽ ${String.fromCharCode(65 + optIdx)} (${step + 1}/${indicesToDraw.length})...`
-            : `Đang vẽ ${String.fromCharCode(65 + optIdx)}...`,
+            ? `Đang vẽ ${letter} (${step + 1}/${indicesToDraw.length})...`
+            : `Đang vẽ ${letter}...`,
         );
-        const res = await cfAiImage.generate({ prompt: promptText });
-        workingImages[optIdx] = res.url;
-        onUpdateQuestion(qIdx, { option_images: [...workingImages] });
+        try {
+          const res = await cfAiImage.generate({ prompt: promptText });
+          workingImages[optIdx] = res.url;
+          succeeded += 1;
+          onUpdateQuestion(qIdx, { option_images: [...workingImages] });
+        } catch (imgErr) {
+          const cfErr = imgErr as Error & { code?: string; status?: number };
+          if (cfErr.status === 401 || cfErr.status === 429) {
+            throw cfErr;
+          }
+          const msg = cfErr.message || '';
+          if (cfErr.code === 'NSFW_FILTERED' || cfErr.status === 422 || /8007|nsfw/i.test(msg)) {
+            blockedLetters.push(letter);
+          } else {
+            failedNotes.push(`${letter}: ${msg || 'lỗi không xác định'}`);
+          }
+        }
+      }
+
+      if (blockedLetters.length > 0 || failedNotes.length > 0) {
+        const details: string[] = [];
+        if (blockedLetters.length > 0) {
+          details.push(
+            `tranh ${blockedLetters.join(', ')} bị bộ lọc an toàn chặn (giữ SVG fallback — hãy sửa mô tả trung tính hơn để vẽ lại)`,
+          );
+        }
+        if (failedNotes.length > 0) {
+          details.push(failedNotes.join('; '));
+        }
+        setAiImageError(
+          `Đã vẽ ${succeeded}/${indicesToDraw.length} tranh; ${details.join('; ')}.`,
+        );
       }
     } catch (err) {
       setAiImageError(

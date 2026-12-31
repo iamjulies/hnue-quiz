@@ -83,7 +83,12 @@ async function cfRequest<T>(
       payload && typeof payload === 'object' && 'error' in payload
         ? String((payload as { error: unknown }).error)
         : `CF Worker HTTP ${res.status}`;
-    throw new Error(msg);
+    const err = new Error(msg) as Error & { code?: string; status?: number };
+    err.status = res.status;
+    if (payload && typeof payload === 'object' && 'code' in payload && payload.code) {
+      err.code = String((payload as { code: unknown }).code);
+    }
+    throw err;
   }
   return payload as T;
 }

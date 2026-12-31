@@ -7,6 +7,67 @@ import { checkKvRateLimit, rateLimitResponse } from '../lib/siteStatus.js';
 
 const AI_IMAGE_MODEL = '@cf/black-forest-labs/flux-1-schnell';
 const AI_IMAGE_NUM_STEPS = 4;
+const SAFE_PREFIX = 'Family-friendly black-and-white textbook line-art illustration of everyday objects: ';
+
+const NSFW_SOFTEN_RULES = [
+  [/\bgirlfriends?\b/gi, 'student'],
+  [/\bboyfriends?\b/gi, 'student'],
+  [/\bgirls?\b/gi, 'student'],
+  [/\bboys?\b/gi, 'student'],
+  [/\bwomen\b/gi, 'adult people'],
+  [/\bwoman\b/gi, 'adult person'],
+  [/\bmen\b/gi, 'adult people'],
+  [/\bman\b/gi, 'adult person'],
+  [/\blad(?:y|ies)\b/gi, 'adult person'],
+  [/\bgentlem[ae]n\b/gi, 'adult person'],
+  [/\bbedrooms?\b/gi, 'study room'],
+  [/\bbedding\b/gi, 'desk cloth'],
+  [/\bbeds?\b/gi, 'study desk'],
+  [/\bbathrooms?\b/gi, 'washroom sink area'],
+  [/\bbathtubs?\b/gi, 'water basin'],
+  [/\bbath(?:ing|s)?\b/gi, 'outdoor walk'],
+  [/\bshowers?\b/gi, 'park fountain'],
+  [/\bswimsuits?\b/gi, 'outdoor sports jacket'],
+  [/\bbikinis?\b/gi, 'outdoor jacket'],
+  [/\bswimwear\b/gi, 'outdoor coat'],
+  [/\bunderwear\b/gi, 'winter coat'],
+  [/\blingerie\b/gi, 'wool coat'],
+  [/\bshorts\b/gi, 'casual trousers'],
+  [/\bnaked\b/gi, 'plain'],
+  [/\bnude\b/gi, 'beige'],
+  [/\bbare\b/gi, 'simple'],
+  [/\bskin\b/gi, 'paper'],
+  [/\bhot\b/gi, 'warm'],
+  [/\bwet\b/gi, 'rainy'],
+  [/\bwine\b/gi, 'juice cup'],
+  [/\bbeer\b/gi, 'juice cup'],
+  [/\bcocktails?\b/gi, 'fruit juice cup'],
+  [/\bchampagne\b/gi, 'sparkling water glass'],
+  [/\bwhiskey\b/gi, 'tea cup'],
+  [/\balcohol\b/gi, 'beverage'],
+  [/\bknives\b/gi, 'spoons'],
+  [/\bknife\b/gi, 'spoon'],
+  [/\bguns?\b/gi, 'camera'],
+  [/\bweapons?\b/gi, 'tool'],
+  [/\bblood\b/gi, 'paint'],
+];
+
+function isNsfwFilterError(err) {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return /\b8007\b|nsfw|safety\s*filter|inappropriate\s*content/i.test(msg);
+}
+
+function softenPromptForNsfwRetry(prompt) {
+  let softened = String(prompt || '').trim();
+  for (const [pattern, replacement] of NSFW_SOFTEN_RULES) {
+    softened = softened.replace(pattern, replacement);
+  }
+  softened = softened.replace(/\s+/g, ' ').trim();
+  if (!softened.toLowerCase().startsWith('family-friendly black-and-white textbook')) {
+    softened = `${SAFE_PREFIX}${softened}`;
+  }
+  return softened.slice(0, 650);
+}
 
 function decodeBase64ToBytes(rawBase64) {
   const clean = String(rawBase64 || '')
@@ -115,15 +176,45 @@ export async function handleCfAiImage(request, env, userId, method) {
       steps: AI_IMAGE_NUM_STEPS,
     });
   } catch (err) {
-    return jsonResponse(
-      {
-        error:
-          err instanceof Error && err.message
-            ? `Lỗi Workers AI khi vẽ tranh: ${err.message}`
-            : 'Workers AI không phản hồi khi tạo ảnh.',
-      },
-      502,
-    );
+    if (isNsfwFilterError(err)) {
+      const softenedPrompt = softenPromptForNsfwRetry(cleanPrompt);
+      try {
+        aiResult = await env.AI.run(AI_IMAGE_MODEL, {
+          prompt: softenedPrompt,
+          steps: AI_IMAGE_NUM_STEPS,
+        });
+      } catch (retryErr) {
+        if (isNsfwFilterError(retryErr)) {
+          return jsonResponse(
+            {
+              error:
+                'Mô tả bị bộ lọc an toàn Workers AI (8007) chặn sau khi tự làm mềm. Giữ nguyên SVG fallback hoặc sửa mô tả trung tính hơn để vẽ lại.',
+              code: 'NSFW_FILTERED',
+            },
+            422,
+          );
+        }
+        return jsonResponse(
+          {
+            error:
+              retryErr instanceof Error && retryErr.message
+                ? `Lỗi Workers AI khi vẽ tranh: ${retryErr.message}`
+                : 'Workers AI không phản hồi khi tạo ảnh.',
+          },
+          502,
+        );
+      }
+    } else {
+      return jsonResponse(
+        {
+          error:
+            err instanceof Error && err.message
+              ? `Lỗi Workers AI khi vẽ tranh: ${err.message}`
+              : 'Workers AI không phản hồi khi tạo ảnh.',
+        },
+        502,
+      );
+    }
   }
 
   let bytes = null;
