@@ -59,6 +59,7 @@ import {
 import { QuizQuestionCard } from './QuizQuestionCard';
 import { QuizReferenceNoteBanner } from './QuizReferenceNoteBanner';
 import { QuizSidebarNav } from './QuizSidebarNav';
+import { WritingAssistantSidebar } from './WritingAssistantSidebar';
 import { WritingTaskTakingCard } from './WritingTaskTakingCard';
 import { isEditableTarget } from './quizSubmitHelpers';
 import {
@@ -1363,7 +1364,19 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
             </div>
           )}
         </div>
-        <aside className="min-w-0 lg:sticky lg:top-24 lg:col-span-4">{paletteCard}</aside>
+        <aside className="min-w-0 space-y-4 lg:sticky lg:top-24 lg:col-span-4">
+          {paletteCard}
+          {activeIsWritingQ && activeQ && (
+            <WritingAssistantSidebar
+              quizId={quiz.id}
+              question={activeQ}
+              value={shortAnswers[activeQ.id] ?? ''}
+              mode={mode}
+              scratchpadText={scratchpadText}
+              onChangeScratchpad={onChangeScratchpad}
+            />
+          )}
+        </aside>
       </div>
 
       {leaveBlockerState === 'blocked' && (

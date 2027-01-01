@@ -38,8 +38,11 @@ export function normalizeMathAndChem(input: string, inline = false): string {
     // Odd indices are code blocks / inline code
     if (idx % 2 === 1) return seg;
 
+    // Strip hidden HTML metadata comments (e.g. <!--PET_WRITING:...-->) outside code blocks
+    let out = seg.replace(/<!--[\s\S]*?-->/g, '');
+
     // Auto-fence standalone <svg>...</svg> outside code blocks so every SVG runs through SanitizedSvgBlock
-    let out = seg.replace(
+    out = out.replace(
       /<svg\b[\s\S]*?<\/svg>/gi,
       (svgMatch) => `\n\`\`\`svg\n${svgMatch.trim()}\n\`\`\`\n`,
     );

@@ -57,6 +57,7 @@ import {
 import { ArenaKahootView } from '../components/arena/ArenaKahootView';
 import { ArenaRaceView } from '../components/arena/ArenaRaceView';
 import { ArenaResultView } from '../components/arena/ArenaResultView';
+import { ListeningPlaybackProvider } from '../components/quiz/ListeningAudioPlayer';
 
 export const ArenaPage: React.FC = () => {
   const { code } = useParams<{ code?: string }>();
@@ -982,10 +983,17 @@ export const ArenaPage: React.FC = () => {
     }
   };
 
+  const isEnglishArenaRoom = Boolean(
+    studyTrack === 'english' ||
+      isCourseEnglish({ code: roomState?.courseCode }) ||
+      isCourseBridgedToEnglish({ code: roomState?.courseCode }),
+  );
+
   // ---------------------------------------------------------------------------
   // RENDER ACTIVE ROOM PHASES
   // ---------------------------------------------------------------------------
   return (
+    <ListeningPlaybackProvider mode="study" isSubmitted={false} quizId={roomState.quizId}>
     <div className="mx-auto max-w-6xl space-y-5 overflow-x-hidden px-4 py-5 sm:px-6">
       <ArenaRoomHeader
         roomState={roomState}
@@ -1077,6 +1085,7 @@ export const ArenaPage: React.FC = () => {
             referenceNote={activeRoomReferenceNote}
             refNoteExpanded={arenaRefNoteExpanded}
             onToggleRefNote={() => setArenaRefNoteExpanded((v) => !v)}
+            isEnglishQuiz={isEnglishArenaRoom}
           />
         )}
 
@@ -1114,6 +1123,7 @@ export const ArenaPage: React.FC = () => {
           referenceNote={activeRoomReferenceNote}
           refNoteExpanded={arenaRefNoteExpanded}
           onToggleRefNote={() => setArenaRefNoteExpanded((v) => !v)}
+          isEnglishQuiz={isEnglishArenaRoom}
         />
       )}
 
@@ -1125,6 +1135,7 @@ export const ArenaPage: React.FC = () => {
           answersByIdx={answersByIdx}
           showReviewInFinished={showReviewInFinished}
           onToggleReview={() => setShowReviewInFinished((v) => !v)}
+          isEnglishQuiz={isEnglishArenaRoom}
         />
       )}
 
@@ -1188,5 +1199,6 @@ export const ArenaPage: React.FC = () => {
         onSendInvite={(friendId) => void handleSendArenaInvite(friendId)}
       />
     </div>
+    </ListeningPlaybackProvider>
   );
 };

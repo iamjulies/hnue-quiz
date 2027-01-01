@@ -142,13 +142,16 @@ export function evaluateArenaQuestionResponse(question, response) {
 }
 
 const ARENA_FIXED_LETTER_OPT_RE =
-  /^(?:(?:picture|image|photo|drawing|figure|diagram|option|panel|tranh|hình|ảnh|khung)\s+)?[A-D](?:[.)])?$/i;
+  /^(?:(?:picture|image|photo|drawing|figure|diagram|option|panel|sentence|text|person|passage|notice|tranh|hình|ảnh|khung|đoạn|câu)\s+)?[A-H](?:[.)])?$/i;
 
 function shouldLockArenaOptionShuffle(q) {
   const opts = Array.isArray(q?.options) ? q.options : [];
   if (opts.length === 0) return false;
   if (Array.isArray(q?.option_images) && q.option_images.some(Boolean)) return false;
   if (opts.some((opt) => /```svg\b|<svg\b/i.test(String(opt || '')))) return false;
+  if (opts.length >= 7) {
+    return true;
+  }
   if (opts.every((opt) => ARENA_FIXED_LETTER_OPT_RE.test(String(opt || '').trim()))) {
     return true;
   }
@@ -188,6 +191,9 @@ export function shuffleArenaQuestionOptions(q) {
     options: shuffledOptions,
     ...(Array.isArray(q.option_images)
       ? { option_images: order.map((oldIdx) => q.option_images[oldIdx] ?? null) }
+      : {}),
+    ...(Array.isArray(q.option_image_prompts)
+      ? { option_image_prompts: order.map((oldIdx) => q.option_image_prompts[oldIdx] ?? '') }
       : {}),
   };
 

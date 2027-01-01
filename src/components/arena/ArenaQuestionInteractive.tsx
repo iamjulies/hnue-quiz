@@ -2,7 +2,11 @@ import React from 'react';
 import { CheckCircle2, XCircle, Zap } from 'lucide-react';
 import type { ArenaQuestion } from '../../lib/cfDataApi';
 import { playPop } from '../../lib/sfx';
-import { getOptionImageUrl, hasVisualInQuestionOptions } from '../../lib/scoring';
+import {
+  getOptionImageUrl,
+  hasVisualInQuestionOptions,
+  shouldLockOptionShuffle,
+} from '../../lib/scoring';
 import { MathChemRenderer } from '../MathChemRenderer';
 import { OptionVisualContent } from '../quiz/OptionVisualContent';
 import { KAHOOT_OPTION_THEMES, type ArenaQuestionInputState } from './arenaHelpers';
@@ -218,10 +222,16 @@ export const ArenaQuestionInteractive: React.FC<{
   if (qType === 'multi_select') {
     const picked = new Set(value.selectedIndices ?? []);
     const expectedSet = new Set(revealMode ? question.correct_indices ?? [] : []);
+    const multiHasVisual = hasVisualInQuestionOptions(question);
     return (
       <div className="space-y-2.5">
-        <div className="grid gap-2.5 sm:grid-cols-2">
+        <div
+          className={`grid gap-2.5 ${
+            multiHasVisual && question.options.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+          }`}
+        >
           {question.options.map((opt, idx) => {
+            const optImgUrl = getOptionImageUrl(question, idx);
             const isPicked = picked.has(idx);
             const isCorrectOpt = revealMode && expectedSet.has(idx);
             return (
@@ -257,7 +267,15 @@ export const ArenaQuestionInteractive: React.FC<{
                   {isPicked ? '✓' : String.fromCharCode(65 + idx)}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <MathChemRenderer content={opt} inline />
+                  {multiHasVisual ? (
+                    <OptionVisualContent
+                      content={opt}
+                      imageUrl={optImgUrl}
+                      alt={`Lựa chọn ${String.fromCharCode(65 + idx)}`}
+                    />
+                  ) : (
+                    <MathChemRenderer content={opt} inline />
+                  )}
                 </div>
               </button>
             );
@@ -277,15 +295,25 @@ export const ArenaQuestionInteractive: React.FC<{
     );
   }
 
-  // Default: MCQ (with Kahoot colorful tiles in Kahoot mode!)
+  // Default: MCQ (supports 3 options A-C, 4 options, up to 8 options A-H, and OptionVisualContent)
   const selectedIdx = typeof value.selectedIndex === 'number' ? value.selectedIndex : null;
   const correctIdx = revealMode ? Number(question.correct_index ?? 0) : null;
 
   const optionsHaveVisual = hasVisualInQuestionOptions(question);
-  const useThreeColGrid = optionsHaveVisual && question.options.length === 3;
+  const isShuffleLocked = shouldLockOptionShuffle(question);
+  const isCompactLetterBank =
+    question.options.length >= 7 && question.options.every((o) => o.trim().length <= 16);
+  const useLetterBadges =
+    !kahootCards || question.options.length > 4 || isShuffleLocked;
+
+  const gridColsCls = isCompactLetterBank
+    ? 'grid-cols-2 sm:grid-cols-4'
+    : (optionsHaveVisual || isShuffleLocked) && question.options.length === 3
+      ? 'grid-cols-1 sm:grid-cols-3'
+      : 'grid-cols-1 sm:grid-cols-2';
 
   return (
-    <div className={`grid grid-cols-1 gap-3 ${useThreeColGrid ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+    <div className={`grid gap-3 ${gridColsCls}`}>
       {question.options.map((opt, idx) => {
         const optImgUrl = getOptionImageUrl(question, idx);
         const theme = KAHOOT_OPTION_THEMES[idx % KAHOOT_OPTION_THEMES.length];
@@ -331,7 +359,7 @@ export const ArenaQuestionInteractive: React.FC<{
                   : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'
             }`}
           >
-            {kahootCards ? theme.symbol : String.fromCharCode(65 + idx)}
+            {useLetterBadges ? String.fromCharCode(65 + idx) : theme.symbol}
           </span>
         );
 

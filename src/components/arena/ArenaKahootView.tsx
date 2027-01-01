@@ -15,6 +15,7 @@ import { MathChemRenderer } from '../MathChemRenderer';
 import { QuizReferenceNoteBanner } from '../quiz/QuizReferenceNoteBanner';
 import { UserAvatar } from '../UserAvatar';
 import { ArenaQuestionInteractive } from './ArenaQuestionInteractive';
+import { ArenaQuestionPassage } from './ArenaQuestionPassage';
 import { formatCountdown, type ArenaQuestionInputState } from './arenaHelpers';
 
 export const ArenaKahootView: React.FC<{
@@ -39,6 +40,7 @@ export const ArenaKahootView: React.FC<{
   referenceNote?: string;
   refNoteExpanded?: boolean;
   onToggleRefNote?: () => void;
+  isEnglishQuiz?: boolean;
 }> = ({
   roomState,
   myPid,
@@ -61,6 +63,7 @@ export const ArenaKahootView: React.FC<{
   referenceNote = '',
   refNoteExpanded = false,
   onToggleRefNote,
+  isEnglishQuiz = false,
 }) => {
   const qIdx = roomState.currentIndex;
   const q = roomState.currentQuestion;
@@ -137,11 +140,12 @@ export const ArenaKahootView: React.FC<{
       <div className="hnue-glass-surface rounded-3xl border border-slate-200/90 bg-white/95 p-5 shadow-sm sm:p-6 dark:border-white/10 dark:bg-slate-900/90">
         <div className="relative overflow-hidden rounded-2xl">
           <div className={inkRemMs > 0 ? 'pointer-events-none blur-[8px] select-none' : ''}>
-            {q.passage && (
-              <div className="mb-4 max-h-48 overflow-y-auto rounded-2xl border border-indigo-200/70 bg-indigo-50/50 p-3.5 text-xs leading-relaxed text-slate-700 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-slate-200">
-                <MathChemRenderer content={q.passage} />
-              </div>
-            )}
+            <ArenaQuestionPassage
+              passage={q.passage}
+              isEnglishQuiz={isEnglishQuiz}
+              trackKeyPrefix={`arena-kahoot-${qIdx}`}
+              maxScrollClass="max-h-48 overflow-y-auto"
+            />
 
             <div className="mb-4 text-base leading-relaxed font-bold text-slate-900 sm:text-lg dark:text-white">
               <MathChemRenderer content={q.content} />

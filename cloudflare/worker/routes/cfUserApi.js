@@ -275,10 +275,12 @@ export async function handleCfUserApi(request, env, ctx, url, authUser) {
       .bind(quizId)
       .all();
 
-    const rawQuestions = Array.isArray(qRows) ? qRows : [];
+    const rawQuestions = (Array.isArray(qRows) ? qRows : []).filter(
+      (q) => String(q?.question_type || 'mcq') !== 'writing',
+    );
     if (rawQuestions.length < 3) {
       return jsonResponse(
-        { error: `Bộ đề cần có ít nhất 3 câu hỏi để mở Đấu Trường (hiện có ${rawQuestions.length} câu).` },
+        { error: `Bộ đề cần có ít nhất 3 câu hỏi trắc nghiệm/điền đáp án để mở Đấu Trường (hiện có ${rawQuestions.length} câu).` },
         400,
       );
     }

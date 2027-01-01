@@ -21,3 +21,16 @@ export function stripCitationTags(text: string): string {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
+
+/**
+ * Strips hidden HTML metadata comments (e.g. <!--PET_WRITING:...-->, <!--HNUE_REF_NOTE-->)
+ * outside fenced/inline code blocks so raw markers never leak into rendered text.
+ */
+export function stripHtmlMetadataComments(text: string): string {
+  if (!text || !text.includes('<!--')) return text || '';
+  const segments = text.split(/(```[\s\S]*?```|`[^`\n]+`)/g);
+  const cleaned = segments.map((seg, idx) =>
+    idx % 2 === 1 ? seg : seg.replace(/<!--[\s\S]*?-->/g, ''),
+  );
+  return cleaned.join('').replace(/\n{3,}/g, '\n\n').trim();
+}

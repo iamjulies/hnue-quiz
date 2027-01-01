@@ -190,8 +190,9 @@ export function moderateQuizForPublish(params: {
     const isDropdown = q.question_type === 'dropdown_match';
     const isMulti = q.question_type === 'multi_select';
     const isWriting = q.question_type === 'writing';
+    const writingPromptLen = (q.passage || '').trim().length;
 
-    if (contentTrimmed.length < 8) {
+    if (contentTrimmed.length < 8 && !(isWriting && writingPromptLen >= 12)) {
       issues.push({
         scope: 'question',
         questionNumber,

@@ -101,6 +101,7 @@ export interface QuizQuestionSummary {
   tf: number;
   short: number;
   dropdown: number;
+  writing: number;
   totalWeight: number;
 }
 
@@ -115,6 +116,7 @@ export function computeQuizQuestionSummary(
   let tf = 0;
   let short = 0;
   let dropdown = 0;
+  let writing = 0;
   let totalWeight = 0;
   const isMatrixTheoryCourse = isMatrixTheoryCourseContext({
     courseCode,
@@ -127,6 +129,7 @@ export function computeQuizQuestionSummary(
     else if (q.question_type === 'short_answer') short += 1;
     else if (q.question_type === 'multi_select') multiSelect += 1;
     else if (q.question_type === 'dropdown_match') dropdown += 1;
+    else if (q.question_type === 'writing') writing += 1;
     else mcq += 1;
 
     totalWeight +=
@@ -137,5 +140,5 @@ export function computeQuizQuestionSummary(
             options: q.options,
           });
   }
-  return { total: questions.length, mcq, multiSelect, tf, short, dropdown, totalWeight };
+  return { total: questions.length, mcq, multiSelect, tf, short, dropdown, writing, totalWeight };
 }

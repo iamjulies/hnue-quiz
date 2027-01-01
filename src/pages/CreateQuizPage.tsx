@@ -2090,7 +2090,9 @@ export const CreateQuizPage: React.FC = () => {
       <QuizPreviewModal
         open={showQuizPreview}
         title={title}
+        courseCode={selectedCourse?.code}
         courseName={selectedCourse?.name}
+        isEnglishCourse={isEnglishCourse}
         timeLimit={timeLimit}
         questions={questions}
         isEducationPsychCourse={isEducationPsychCourse}

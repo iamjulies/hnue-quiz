@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  Check,
   ChevronDown,
   ChevronUp,
   ClipboardPaste,
@@ -11,6 +12,7 @@ import {
   Loader2,
   Lock,
   Mic,
+  MoreHorizontal,
   Palette,
   Plus,
   Redo2,
@@ -117,6 +119,30 @@ export const QuizToolbarBar: React.FC<QuizToolbarBarProps> = ({
   const [batchAccent, setBatchAccent] = useState<'en-US' | 'en-GB'>(
     isEnglishCourse ? 'en-GB' : 'en-US',
   );
+  const [openMenu, setOpenMenu] = useState<'add' | 'tools' | null>(null);
+  const menusContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const handleOutside = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as Node | null;
+      if (menusContainerRef.current && target && !menusContainerRef.current.contains(target)) {
+        setOpenMenu(null);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenu(null);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [openMenu]);
+
   const scrollToQuestionNum = (num: number) => {
     const target = questions[num - 1];
     if (!target) return;
@@ -145,7 +171,9 @@ export const QuizToolbarBar: React.FC<QuizToolbarBarProps> = ({
               <span>
                 {questionSummary.mcq} MCQ • {questionSummary.multiSelect} Chọn nhiều •{' '}
                 {questionSummary.tf} Đ/S • {questionSummary.short} TLN • {questionSummary.dropdown}{' '}
-                Dropdown • Tổng trọng số:{' '}
+                Dropdown
+                {questionSummary.writing > 0 ? ` • ${questionSummary.writing} Writing` : ''} • Tổng
+                trọng số:{' '}
                 <strong className="text-indigo-600 dark:text-indigo-400">
                   {questionSummary.totalWeight}
                 </strong>
@@ -162,7 +190,7 @@ export const QuizToolbarBar: React.FC<QuizToolbarBarProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div ref={menusContainerRef} className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             {questions.length > 0 && (
               <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-950">
                 <input
@@ -181,7 +209,7 @@ export const QuizToolbarBar: React.FC<QuizToolbarBarProps> = ({
                   }}
                   placeholder={`Câu 1–${questions.length}`}
                   title="Nhập số thứ tự câu và nhấn Enter để nhảy tới"
-                  className="w-24 rounded-lg bg-white px-2 py-1 text-xs font-bold text-slate-800 outline-none focus:ring-1 focus:ring-indigo-500 sm:w-28 dark:bg-slate-900 dark:text-slate-100"
+                  className="w-20 rounded-lg bg-white px-2 py-1 text-xs font-bold text-slate-800 outline-none focus:ring-1 focus:ring-indigo-500 sm:w-24 dark:bg-slate-900 dark:text-slate-100"
                 />
                 <button
                   type="button"
@@ -212,68 +240,212 @@ export const QuizToolbarBar: React.FC<QuizToolbarBarProps> = ({
                 </button>
               </div>
             )}
-            <button
-              type="button"
-              disabled={questions.length === 0}
-              onClick={onToggleCollapseAll}
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
-            >
-              {allCollapsed ? (
-                <ChevronDown className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronUp className="h-3.5 w-3.5" />
+
+            {/* Dropdown 1: + Thêm câu */}
+            <div className="relative">
+              <button
+                type="button"
+                aria-expanded={openMenu === 'add'}
+                onClick={() => setOpenMenu((m) => (m === 'add' ? null : 'add'))}
+                className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                  openMenu === 'add'
+                    ? 'border-indigo-400 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Thêm câu</span>
+                <ChevronDown
+                  className={`h-3 w-3 transition-transform ${openMenu === 'add' ? 'rotate-180' : ''}`}
+                />
+              </button>
+
+              {openMenu === 'add' && (
+                <div className="hnue-liquid-menu absolute left-0 z-40 mt-1.5 w-56 max-w-[calc(100vw-2rem)] space-y-1 rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-xl backdrop-blur-xl sm:right-0 sm:left-auto dark:border-white/15 dark:bg-slate-900/95">
+                  {(
+                    [
+                      {
+                        type: 'mcq' as const,
+                        label: '+ Câu 4 lựa chọn',
+                        cls: 'text-slate-700 hover:bg-slate-100/90 dark:text-slate-200 dark:hover:bg-slate-800',
+                      },
+                      {
+                        type: 'multi_select' as const,
+                        label: '+ Câu Chọn nhiều',
+                        cls: 'text-amber-700 hover:bg-amber-50/90 dark:text-amber-300 dark:hover:bg-amber-950/50',
+                      },
+                      {
+                        type: 'true_false' as const,
+                        label: '+ Câu Đúng/Sai',
+                        cls: 'text-emerald-700 hover:bg-emerald-50/90 dark:text-emerald-300 dark:hover:bg-emerald-950/50',
+                      },
+                      {
+                        type: 'short_answer' as const,
+                        label: '+ Câu Trả lời ngắn',
+                        cls: 'text-sky-700 hover:bg-sky-50/90 dark:text-sky-300 dark:hover:bg-sky-950/50',
+                      },
+                      {
+                        type: 'dropdown_match' as const,
+                        label: '+ Câu Dropdown',
+                        cls: 'text-violet-700 hover:bg-violet-50/90 dark:text-violet-300 dark:hover:bg-violet-950/50',
+                      },
+                      {
+                        type: 'writing' as const,
+                        label: '+ Bài Writing',
+                        cls: 'text-teal-700 hover:bg-teal-50/90 dark:text-teal-300 dark:hover:bg-teal-950/50',
+                      },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.type}
+                      type="button"
+                      onClick={() => {
+                        onAddBlankQuestion(item.type);
+                        setOpenMenu(null);
+                      }}
+                      className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold transition ${item.cls}`}
+                    >
+                      <span>{item.label}</span>
+                    </button>
+                  ))}
+                </div>
               )}
-              {allCollapsed ? 'Mở rộng tất cả' : 'Thu gọn tất cả'}
-            </button>
-            <button
-              type="button"
-              disabled={questionSummary.mcq === 0}
-              onClick={onBalanceMcqAnswers}
-              title="Xáo trộn 4 lựa chọn để tỷ lệ đáp án A, B, C, D đồng đều"
-              className="inline-flex items-center gap-1 rounded-xl border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-bold text-violet-700 hover:bg-violet-100 disabled:opacity-50 dark:border-violet-800/70 dark:bg-violet-950/40 dark:text-violet-300"
-            >
-              <Shuffle className="h-3.5 w-3.5" /> Đảo đều A/B/C/D
-            </button>
-            <button
-              type="button"
-              disabled={!canUndo}
-              onClick={onUndo}
-              title="Hoàn tác thao tác vừa rồi (Ctrl+Z)"
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/40"
-            >
-              <Undo2 className="h-3.5 w-3.5" />
-              <span>Hoàn tác</span>
-              <span className="hidden text-[10px] font-semibold text-slate-400 sm:inline">
-                (Ctrl+Z)
-              </span>
-            </button>
-            <button
-              type="button"
-              disabled={!canRedo}
-              onClick={onRedo}
-              title="Làm lại thao tác vừa hoàn tác (Ctrl+Y / Ctrl+Shift+Z)"
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs font-bold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/40"
-            >
-              <Redo2 className="h-3.5 w-3.5" />
-            </button>
-            {isEditing && (
-              <>
-                <button
-                  type="button"
-                  onClick={onOpenSmartPaste}
-                  className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-300"
-                >
-                  <ClipboardPaste className="h-3.5 w-3.5" /> Dán đề thô
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenImportFromQuiz}
-                  className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-bold text-sky-700 transition hover:bg-sky-100 dark:border-sky-800/70 dark:bg-sky-950/40 dark:text-sky-300"
-                >
-                  <FolderInput className="h-3.5 w-3.5" /> Lấy từ đề cũ
-                </button>
-              </>
-            )}
+            </div>
+
+            {/* Dropdown 2: ⋯ Công cụ */}
+            <div className="relative">
+              <button
+                type="button"
+                aria-expanded={openMenu === 'tools'}
+                onClick={() => setOpenMenu((m) => (m === 'tools' ? null : 'tools'))}
+                className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                  openMenu === 'tools'
+                    ? 'border-indigo-400 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+                }`}
+              >
+                <MoreHorizontal className="h-3.5 w-3.5" />
+                <span>Công cụ</span>
+                <ChevronDown
+                  className={`h-3 w-3 transition-transform ${openMenu === 'tools' ? 'rotate-180' : ''}`}
+                />
+              </button>
+
+              {openMenu === 'tools' && (
+                <div className="hnue-liquid-menu absolute right-0 z-40 mt-1.5 w-60 max-w-[calc(100vw-2rem)] space-y-1 rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-xl backdrop-blur-xl dark:border-white/15 dark:bg-slate-900/95">
+                  <button
+                    type="button"
+                    disabled={questions.length === 0}
+                    onClick={() => {
+                      onToggleCollapseAll();
+                      setOpenMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-slate-700 transition hover:bg-slate-100 disabled:opacity-45 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    {allCollapsed ? (
+                      <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+                    ) : (
+                      <ChevronUp className="h-3.5 w-3.5 shrink-0" />
+                    )}
+                    <span>{allCollapsed ? 'Mở rộng tất cả' : 'Thu gọn tất cả'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={questionSummary.mcq === 0}
+                    onClick={() => {
+                      onBalanceMcqAnswers();
+                      setOpenMenu(null);
+                    }}
+                    title="Xáo trộn lựa chọn để tỷ lệ đáp án A, B, C, D đồng đều"
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-violet-700 transition hover:bg-violet-50 disabled:opacity-45 dark:text-violet-300 dark:hover:bg-violet-950/50"
+                  >
+                    <Shuffle className="h-3.5 w-3.5 shrink-0" />
+                    <span>Đảo đều A/B/C/D</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onOpenSmartPaste();
+                      setOpenMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-emerald-700 transition hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/50"
+                  >
+                    <ClipboardPaste className="h-3.5 w-3.5 shrink-0" />
+                    <span>Dán đề thô</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onOpenImportFromQuiz();
+                      setOpenMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-sky-700 transition hover:bg-sky-50 dark:text-sky-300 dark:hover:bg-sky-950/50"
+                  >
+                    <FolderInput className="h-3.5 w-3.5 shrink-0" />
+                    <span>Lấy từ đề cũ</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onToggleBulkJsonEditor();
+                      setOpenMenu(null);
+                    }}
+                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold transition ${
+                      showBulkJsonEditor
+                        ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                        : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <span className="font-mono font-extrabold">{'{ }'}</span>
+                      <span>Sửa JSON toàn bộ</span>
+                    </span>
+                    {showBulkJsonEditor && <Check className="h-3.5 w-3.5 shrink-0" />}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={questions.length === 0}
+                    onClick={() => {
+                      onExportJson();
+                      setOpenMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-slate-700 transition hover:bg-slate-100 disabled:opacity-45 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <Download className="h-3.5 w-3.5 shrink-0" />
+                    <span>Tải .json</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Undo / Redo */}
+            <div className="inline-flex items-center overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+              <button
+                type="button"
+                disabled={!canUndo}
+                onClick={onUndo}
+                title="Hoàn tác thao tác vừa rồi (Ctrl+Z)"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-45 dark:text-slate-200 dark:hover:bg-indigo-950/40"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Hoàn tác</span>
+              </button>
+              <button
+                type="button"
+                disabled={!canRedo}
+                onClick={onRedo}
+                title="Làm lại thao tác vừa hoàn tác (Ctrl+Y / Ctrl+Shift+Z)"
+                className="inline-flex items-center border-l border-slate-200 px-2 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-indigo-950/40"
+              >
+                <Redo2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
             <button
               type="button"
               disabled={questions.length === 0}
@@ -331,72 +503,6 @@ export const QuizToolbarBar: React.FC<QuizToolbarBarProps> = ({
             </div>
           </div>
         )}
-
-        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2 dark:border-slate-800">
-          <button
-            type="button"
-            onClick={() => onAddBlankQuestion('mcq')}
-            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-          >
-            <Plus className="h-3.5 w-3.5" /> Câu 4 lựa chọn
-          </button>
-          <button
-            type="button"
-            onClick={() => onAddBlankQuestion('multi_select')}
-            className="inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
-          >
-            <Plus className="h-3.5 w-3.5" /> Câu Chọn nhiều
-          </button>
-          <button
-            type="button"
-            onClick={() => onAddBlankQuestion('true_false')}
-            className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
-          >
-            <Plus className="h-3.5 w-3.5" /> Câu Đúng/Sai
-          </button>
-          <button
-            type="button"
-            onClick={() => onAddBlankQuestion('short_answer')}
-            className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-700 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300"
-          >
-            <Plus className="h-3.5 w-3.5" /> Câu Trả lời ngắn
-          </button>
-          <button
-            type="button"
-            onClick={() => onAddBlankQuestion('dropdown_match')}
-            className="inline-flex items-center gap-1 rounded-xl border border-violet-200 bg-violet-50 px-2.5 py-1 text-[11px] font-bold text-violet-700 hover:bg-violet-100 dark:border-violet-800 dark:bg-violet-950/50 dark:text-violet-300"
-          >
-            <Plus className="h-3.5 w-3.5" /> Câu Dropdown
-          </button>
-          {isEnglishCourse && (
-            <button
-              type="button"
-              onClick={() => onAddBlankQuestion('writing')}
-              className="inline-flex items-center gap-1 rounded-xl border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-bold text-teal-700 hover:bg-teal-100 dark:border-teal-800 dark:bg-teal-950/50 dark:text-teal-300"
-            >
-              <Plus className="h-3.5 w-3.5" /> Bài Writing
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onToggleBulkJsonEditor}
-            className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-bold transition ${
-              showBulkJsonEditor
-                ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
-            }`}
-          >
-            <span className="font-mono font-extrabold">{'{ }'}</span> Sửa JSON toàn bộ
-          </button>
-          <button
-            type="button"
-            disabled={questions.length === 0}
-            onClick={onExportJson}
-            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-          >
-            <Download className="h-3.5 w-3.5" /> Tải .json
-          </button>
-        </div>
 
         {pendingListeningCount > 0 && onGenerateAllPendingListening && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50/85 px-3 py-2 text-xs dark:border-teal-800/60 dark:bg-teal-950/35">

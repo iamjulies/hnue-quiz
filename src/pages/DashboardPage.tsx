@@ -103,6 +103,10 @@ import {
   fetchUserQuizDraftSummaries,
   type QuizDraftSummary,
 } from '../lib/quizDrafts';
+import {
+  fetchQuizAndQuestionsForEdit,
+  mapQuestionRowsToDraft,
+} from '../components/create-quiz/quizEditLoaders';
 import { moderateQuizForPublish } from '../lib/quizModeration';
 import type { Attempt, DraftQuestion, Quiz, Visibility } from '../types/database';
 import { MathChemRenderer } from '../components/MathChemRenderer';
@@ -721,46 +725,40 @@ export const DashboardPage: React.FC = () => {
 
     try {
       if (nextVisibility === 'public') {
-        const { data: qRows, error: qErr } = await supabase
-          .from('questions')
-          .select('*')
-          .eq('quiz_id', quiz.id)
-          .order('order_index', { ascending: true });
-        if (qErr) throw qErr;
+        const { questions: loadedQuestionRows, error: loadErr } =
+          await fetchQuizAndQuestionsForEdit(quiz.id);
+        if (loadErr && !loadedQuestionRows) {
+          throw new Error(loadErr);
+        }
 
-        const draftQuestions: DraftQuestion[] = (qRows || []).map((row) => ({
-          tempId: row.id,
-          question_type: row.question_type || 'mcq',
-          content: row.content || '',
-          passage: row.passage || '',
-          options: Array.isArray(row.options) ? row.options : [],
-          correct_index: row.correct_index ?? 0,
-          correct_indices: Array.isArray(row.correct_indices) ? row.correct_indices : undefined,
-          tf_answers: Array.isArray(row.tf_answers) ? row.tf_answers : undefined,
-          short_answers: Array.isArray(row.short_answers) ? row.short_answers : undefined,
-          match_items: Array.isArray(row.match_items) ? row.match_items : undefined,
-          explanation: row.explanation || '',
-          difficulty: row.difficulty || 'medium',
-          image_url: row.image_url ?? null,
-        }));
+        const draftQuestions: DraftQuestion[] = mapQuestionRowsToDraft(
+          loadedQuestionRows ?? [],
+        );
 
         const modResult = moderateQuizForPublish({
           title: quiz.title,
-          description: quiz.description || '',
+          description: parseQuizDescription(quiz.description || '').cleanDescription,
           questions: draftQuestions,
           visibility: 'public',
+          language: quiz.language,
+          courseCode: quiz.course?.code,
+          courseName: quiz.course?.name,
         });
 
         if (!modResult.passed) {
           if (quiz.visibility !== 'private') {
-            await supabase
-              .from('quizzes')
-              .update({
-                visibility: 'private',
-                is_author_featured: false,
-                updated_at: new Date().toISOString(),
-              })
-              .eq('id', quiz.id);
+            if (isCfPrimaryActive()) {
+              await cfContent.bulkUpdateQuizzes([quiz.id], { visibility: 'private' });
+            } else {
+              await supabase
+                .from('quizzes')
+                .update({
+                  visibility: 'private',
+                  is_author_featured: false,
+                  updated_at: new Date().toISOString(),
+                })
+                .eq('id', quiz.id);
+            }
             setMyQuizzes((prev) =>
               prev.map((item) =>
                 item.id === quiz.id
@@ -768,6 +766,7 @@ export const DashboardPage: React.FC = () => {
                   : item,
               ),
             );
+            markR2CatalogJustUpdated();
             invalidateCache('dashboard:');
             invalidateCache('quizzes:');
             invalidateCache('courses:');

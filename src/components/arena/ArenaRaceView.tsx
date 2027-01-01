@@ -5,6 +5,7 @@ import { MathChemRenderer } from '../MathChemRenderer';
 import { QuizReferenceNoteBanner } from '../quiz/QuizReferenceNoteBanner';
 import { UserAvatar } from '../UserAvatar';
 import { ArenaQuestionInteractive } from './ArenaQuestionInteractive';
+import { ArenaQuestionPassage } from './ArenaQuestionPassage';
 import { formatCountdown, isArenaInputAnswered, type ArenaQuestionInputState } from './arenaHelpers';
 
 export const ArenaRaceView: React.FC<{
@@ -32,6 +33,7 @@ export const ArenaRaceView: React.FC<{
   referenceNote?: string;
   refNoteExpanded?: boolean;
   onToggleRefNote?: () => void;
+  isEnglishQuiz?: boolean;
 }> = ({
   roomState,
   orderedQuestions,
@@ -57,6 +59,7 @@ export const ArenaRaceView: React.FC<{
   referenceNote = '',
   refNoteExpanded = false,
   onToggleRefNote,
+  isEnglishQuiz = false,
 }) => {
   const raceQuestions =
     orderedQuestions && orderedQuestions.length > 0
@@ -137,11 +140,12 @@ export const ArenaRaceView: React.FC<{
 
             <div className="relative overflow-hidden rounded-2xl">
               <div className={inkRemMs > 0 ? 'pointer-events-none blur-[8px] select-none' : ''}>
-                {activeQ.passage && (
-                  <div className="mb-4 max-h-44 overflow-y-auto rounded-2xl border border-indigo-200/70 bg-indigo-50/50 p-3.5 text-xs leading-relaxed text-slate-700 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-slate-200">
-                    <MathChemRenderer content={activeQ.passage} />
-                  </div>
-                )}
+                <ArenaQuestionPassage
+                  passage={activeQ.passage}
+                  isEnglishQuiz={isEnglishQuiz}
+                  trackKeyPrefix={`arena-race-${activeOrigIdx}`}
+                  maxScrollClass="max-h-44 overflow-y-auto"
+                />
 
                 <div className="mb-4 text-base leading-relaxed font-bold text-slate-900 dark:text-white">
                   <MathChemRenderer content={activeQ.content} />

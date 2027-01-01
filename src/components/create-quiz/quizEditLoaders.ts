@@ -74,6 +74,20 @@ export function mapQuestionRowsToDraft(rows: Question[]): DraftQuestion[] {
     const isShort = item.question_type === 'short_answer';
     const isMulti = item.question_type === 'multi_select';
     const isDropdown = item.question_type === 'dropdown_match';
+    const isWriting = item.question_type === 'writing';
+    if (isWriting) {
+      return {
+        tempId: item.id,
+        question_type: 'writing',
+        passage: item.passage || '',
+        content: item.content,
+        options: [],
+        correct_index: 0,
+        explanation: item.explanation || '',
+        difficulty: item.difficulty,
+        image_url: item.image_url || null,
+      };
+    }
     if (isShort) {
       const shorts = getNormalizedShortAnswers({ short_answers: item.short_answers });
       return {

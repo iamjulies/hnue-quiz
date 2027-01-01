@@ -162,13 +162,6 @@ export function buildEnglishExamPartLayout<T extends Question>(
     }
   }
 
-  const hasListening = keys.some((k) => PART_INFO[k].skill === 'listening');
-  const hasReading = keys.some((k) => PART_INFO[k].skill === 'reading');
-  const hasWriting = keys.some((k) => PART_INFO[k].skill === 'writing');
-  const activeSkillsCount =
-    (hasListening ? 1 : 0) + (hasReading ? 1 : 0) + (hasWriting ? 1 : 0);
-  const isCombined = activeSkillsCount >= 2;
-
   const byIndex: EnglishPartDisplayMeta[] = new Array(questions.length);
   const isPartStart: boolean[] = new Array(questions.length).fill(false);
   const partAudioByIndex: Array<EnglishPartAudioEntry | null> = new Array(questions.length).fill(
@@ -189,19 +182,17 @@ export function buildEnglishExamPartLayout<T extends Question>(
     const info = PART_INFO[key];
     const points = (count / questions.length) * 10;
     const skillPrefix =
-      isCombined || info.skill === 'writing'
-        ? info.skill === 'listening'
-          ? 'LISTENING • '
-          : info.skill === 'reading'
-            ? 'READING • '
-            : info.skill === 'writing'
-              ? 'WRITING • '
-              : ''
-        : '';
+      info.skill === 'listening'
+        ? 'Listening • '
+        : info.skill === 'reading'
+          ? 'Reading • '
+          : info.skill === 'writing'
+            ? 'Writing • '
+            : '';
     const rangeLabel =
       startNum === endNum ? `Question ${startNum}` : `Questions ${startNum}–${endNum}`;
     const partLabel = `${skillPrefix}${info.partNumberLabel} • ${info.shortTitle}`;
-    const partHeaderTitle = `${skillPrefix}${info.partNumberLabel.toUpperCase()} — ${info.shortTitle} (${rangeLabel})`;
+    const partHeaderTitle = `${skillPrefix}${info.partNumberLabel} — ${info.shortTitle} (${rangeLabel})`;
 
     // Check if the entire Part shares 1 continuous audio track (either repeated on every question
     // or placed once on the first question of the Part while siblings have empty passage).

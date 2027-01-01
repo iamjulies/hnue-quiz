@@ -5,6 +5,7 @@ import type { ArenaRoomState } from '../../lib/cfDataApi';
 import { MathChemRenderer } from '../MathChemRenderer';
 import { UserAvatar } from '../UserAvatar';
 import { ArenaQuestionInteractive } from './ArenaQuestionInteractive';
+import { ArenaQuestionPassage } from './ArenaQuestionPassage';
 import type { ArenaQuestionInputState } from './arenaHelpers';
 
 export const ArenaResultView: React.FC<{
@@ -13,7 +14,15 @@ export const ArenaResultView: React.FC<{
   answersByIdx: Record<number, ArenaQuestionInputState>;
   showReviewInFinished: boolean;
   onToggleReview: () => void;
-}> = ({ roomState, myPid, answersByIdx, showReviewInFinished, onToggleReview }) => (
+  isEnglishQuiz?: boolean;
+}> = ({
+  roomState,
+  myPid,
+  answersByIdx,
+  showReviewInFinished,
+  onToggleReview,
+  isEnglishQuiz = false,
+}) => (
   <div className="space-y-6">
     <div className="hnue-glass-surface rounded-3xl border border-amber-200/80 bg-gradient-to-b from-amber-50/70 via-white/95 to-white p-6 text-center shadow-lg sm:p-8 dark:border-amber-900/50 dark:from-amber-950/30 dark:via-slate-900 dark:to-slate-900">
       <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3.5 py-1 text-xs font-extrabold text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
@@ -135,6 +144,11 @@ export const ArenaResultView: React.FC<{
             <div className="mb-2 text-xs font-extrabold text-indigo-600 dark:text-indigo-400">
               Câu {idx + 1}
             </div>
+            <ArenaQuestionPassage
+              passage={rq.passage}
+              isEnglishQuiz={isEnglishQuiz}
+              trackKeyPrefix={`arena-review-${idx}`}
+            />
             <div className="mb-3 text-sm font-bold text-slate-900 dark:text-white">
               <MathChemRenderer content={rq.content} />
             </div>

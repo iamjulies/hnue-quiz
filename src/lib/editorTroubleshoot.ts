@@ -542,9 +542,11 @@ export function lintQuizDraftDetailed(params: {
   questions.forEach((q, idx) => {
     const qNum = idx + 1;
     const baseKey = `${q.tempId}-${idx}`;
+    const isWritingPromptReady =
+      q.question_type === 'writing' && (q.passage || '').trim().length >= 12;
 
     // 1. Empty question content
-    if (!q.content?.trim()) {
+    if (!q.content?.trim() && !isWritingPromptReady) {
       issues.push({
         id: `${baseKey}-empty-content`,
         tempId: q.tempId,

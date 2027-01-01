@@ -9,6 +9,7 @@ import {
   Tag,
 } from 'lucide-react';
 import { hasAudioBlockInPassage } from '../../lib/listeningAudio';
+import { stripHtmlMetadataComments } from '../../lib/text';
 import type {
   GapInlineSegment,
   MergedShortAnswerBlock,
@@ -33,7 +34,7 @@ export function detectPetPart1CardVariant(
   passage: string,
   options?: { isSingleQuestion?: boolean; isEnglish?: boolean },
 ): PetPart1CardVariant | null {
-  const trimmed = passage.trim();
+  const trimmed = stripHtmlMetadataComments(passage).trim();
   if (!trimmed || !options?.isEnglish || !options?.isSingleQuestion) return null;
   if (hasAudioBlockInPassage(trimmed)) return null;
 

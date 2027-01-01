@@ -568,12 +568,12 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
               type="button"
               onClick={() => onSwitchType(qIdx, 'mcq')}
               className={`px-2 py-1 transition ${
-                !isTf && !isShort && !isMulti && !isDropdown
+                !isTf && !isShort && !isMulti && !isDropdown && !isWriting
                   ? 'bg-indigo-600 text-white'
                   : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
               }`}
             >
-              {!isTf && !isShort && !isMulti && !isDropdown && q.options.length !== 4
+              {!isTf && !isShort && !isMulti && !isDropdown && !isWriting && q.options.length !== 4
                 ? `${q.options.length} lựa chọn (1×)`
                 : '4 lựa chọn (1×)'}
             </button>
@@ -776,7 +776,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
         </div>
       ) : isPreview ? (
         <div className="space-y-3 rounded-xl bg-slate-50 p-4 dark:bg-slate-950">
-          {q.passage?.trim() && (
+          {!isWriting && q.passage?.trim() && (
             <div className="rounded-xl border border-indigo-200/80 bg-white p-3.5 text-sm leading-relaxed text-slate-700 dark:border-indigo-900/60 dark:bg-slate-900 dark:text-slate-200">
               <div className="mb-1 text-[11px] font-bold tracking-wide text-indigo-600 uppercase dark:text-indigo-400">
                 Đoạn văn dùng chung
@@ -784,71 +784,105 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
               <MathChemRenderer content={q.passage} />
             </div>
           )}
-          <div className="text-sm font-semibold">
-            <MathChemRenderer content={q.content} />
-          </div>
+          {q.content?.trim() && (
+            <div className="text-sm font-semibold">
+              <MathChemRenderer content={q.content} />
+            </div>
+          )}
           {q.image_url && <QuestionImageViewer src={q.image_url} />}
           {isWriting ? (() => {
             const parsedWriting = parseWritingTask(q);
-            const applyWritingTemplate = (kind: WritingTaskKind) => {
-              const nextPassage = buildWritingPassageTemplate(kind);
-              const nextContent =
-                kind === 'part1_email'
-                  ? 'Write an email to Alex using all the notes (about 100 words).'
-                  : kind === 'part2_article'
-                    ? 'Write an article answering the questions (about 100 words).'
-                    : kind === 'part2_story'
-                      ? 'Your story must begin with the given sentence. Write about 100 words.'
-                      : 'Choose ONE of these questions (Option 1: Article or Option 2: Story). Write your answer in about 100 words.';
-              onUpdateQuestion(qIdx, { passage: nextPassage, content: nextContent });
-            };
             return (
               <div className="space-y-3 rounded-xl border border-teal-200/80 bg-teal-50/45 p-3.5 dark:border-teal-900/60 dark:bg-teal-950/20">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-xs font-extrabold text-teal-900 dark:text-teal-200">
-                    ✍️ Bài thi tự luận PET Writing (5.00 điểm • Chấm AI theo 4 tiêu chí Cambridge)
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {(
-                      [
-                        { id: 'part1_email', label: 'Mẫu Part 1: Email' },
-                        { id: 'part2_choice', label: 'Mẫu Part 2: Tự chọn' },
-                        { id: 'part2_article', label: 'Mẫu Article' },
-                        { id: 'part2_story', label: 'Mẫu Story' },
-                      ] as const
-                    ).map((tpl) => (
-                      <button
-                        key={tpl.id}
-                        type="button"
-                        onClick={() => applyWritingTemplate(tpl.id)}
-                        className={`rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
-                          parsedWriting.kind === tpl.id
-                            ? 'border-teal-600 bg-teal-600 text-white'
-                            : 'border-teal-300 bg-white text-teal-800 hover:bg-teal-50 dark:border-teal-700 dark:bg-slate-900 dark:text-teal-200'
-                        }`}
-                      >
-                        {tpl.label}
-                      </button>
-                    ))}
-                  </div>
+                  <span className="text-xs font-extrabold text-teal-900 dark:text-teal-200">
+                    ✍️ Writing •{' '}
+                    {parsedWriting.kind === 'part1_email'
+                      ? 'Part 1 (Email)'
+                      : parsedWriting.kind === 'part2_choice'
+                        ? 'Part 2 (Article / Story)'
+                        : parsedWriting.kind === 'part2_article'
+                          ? 'Part 2 (Article)'
+                          : 'Part 2 (Story)'}
+                  </span>
+                  <span className="rounded-lg bg-white/85 px-2 py-0.5 text-[11px] font-bold text-teal-700 dark:bg-slate-900 dark:text-teal-300">
+                    5.00 điểm
+                  </span>
                 </div>
-                <div className="rounded-xl border border-teal-200/70 bg-white/85 px-3 py-2 text-[11px] leading-relaxed text-slate-600 dark:border-teal-900/50 dark:bg-slate-900/75 dark:text-slate-300">
-                  <div>
-                    Nhận diện hiện tại:{' '}
-                    <strong className="text-teal-700 dark:text-teal-300">
-                      {parsedWriting.kind === 'part1_email'
-                        ? `Part 1 Email (${parsedWriting.email?.notes.length ?? 0}/4 notes)`
-                        : parsedWriting.kind === 'part2_choice'
-                          ? 'Part 2 Tự chọn (Option 1: Article & Option 2: Story)'
-                          : parsedWriting.kind === 'part2_article'
-                            ? 'Part 2 Article'
-                            : 'Part 2 Story'}
-                    </strong>
+
+                {parsedWriting.kind === 'part1_email' && parsedWriting.email && (
+                  <div className="space-y-2.5 rounded-xl border border-sky-200 bg-white p-3.5 text-xs dark:border-sky-800/70 dark:bg-slate-900">
+                    <div className="border-b border-sky-100 pb-2 text-[11px] font-bold text-sky-900 dark:border-sky-900/60 dark:text-sky-200">
+                      <div>From: {parsedWriting.email.from}</div>
+                      {parsedWriting.email.subject && <div>Subject: {parsedWriting.email.subject}</div>}
+                    </div>
+                    <div className="whitespace-pre-line leading-relaxed text-slate-800 dark:text-slate-100">
+                      {parsedWriting.email.body}
+                    </div>
+                    {parsedWriting.email.notes.length > 0 && (
+                      <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-2.5 dark:border-amber-800/60 dark:bg-amber-950/30">
+                        <div className="mb-1 text-[10px] font-extrabold text-amber-900 uppercase dark:text-amber-200">
+                          Notes ({parsedWriting.email.notes.length}/4):
+                        </div>
+                        <ul className="list-decimal space-y-0.5 pl-4 text-xs text-amber-950 dark:text-amber-100">
+                          {parsedWriting.email.notes.map((n, nIdx) => (
+                            <li key={nIdx}>{n}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                   </div>
-                  <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
-                    Đặt nội dung email/notes hoặc thông báo Article &amp; câu mở đầu Story vào ô <strong>Đoạn văn / Ngữ liệu</strong> phía trên; ghi bài mẫu (~100 từ) vào ô <strong>Giải thích chi tiết</strong> bên dưới.
+                )}
+
+                {parsedWriting.kind === 'part2_choice' && (
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    {parsedWriting.article && (
+                      <div className="rounded-xl border border-teal-200 bg-white p-3 text-xs dark:border-teal-800/70 dark:bg-slate-900">
+                        <div className="mb-1 font-extrabold text-teal-800 dark:text-teal-200">
+                          Option 1: Article — {parsedWriting.article.title}
+                        </div>
+                        <div className="whitespace-pre-line leading-relaxed text-slate-700 dark:text-slate-200">
+                          {parsedWriting.article.noticeBody}
+                        </div>
+                      </div>
+                    )}
+                    {parsedWriting.story && (
+                      <div className="rounded-xl border border-indigo-200 bg-white p-3 text-xs dark:border-indigo-800/70 dark:bg-slate-900">
+                        <div className="mb-1 font-extrabold text-indigo-800 dark:text-indigo-200">
+                          Option 2: Story
+                        </div>
+                        <p className="text-slate-600 dark:text-slate-300">{parsedWriting.story.instruction}</p>
+                        {parsedWriting.story.openingSentence && (
+                          <blockquote className="mt-2 rounded-lg border-l-2 border-indigo-500 bg-indigo-50/70 px-2.5 py-1.5 font-semibold italic text-indigo-950 dark:bg-indigo-950/40 dark:text-indigo-100">
+                            “{parsedWriting.story.openingSentence}”
+                          </blockquote>
+                        )}
+                      </div>
+                    )}
                   </div>
-                </div>
+                )}
+
+                {parsedWriting.kind === 'part2_article' && parsedWriting.article && (
+                  <div className="rounded-xl border border-teal-200 bg-white p-3.5 text-xs dark:border-teal-800/70 dark:bg-slate-900">
+                    <div className="mb-1 font-extrabold text-teal-800 dark:text-teal-200">
+                      {parsedWriting.article.announcementHeader}: {parsedWriting.article.title}
+                    </div>
+                    <div className="whitespace-pre-line leading-relaxed text-slate-700 dark:text-slate-200">
+                      {parsedWriting.article.noticeBody}
+                    </div>
+                  </div>
+                )}
+
+                {parsedWriting.kind === 'part2_story' && parsedWriting.story && (
+                  <div className="rounded-xl border border-indigo-200 bg-white p-3.5 text-xs dark:border-indigo-800/70 dark:bg-slate-900">
+                    <p className="text-slate-700 dark:text-slate-200">{parsedWriting.story.instruction}</p>
+                    {parsedWriting.story.openingSentence && (
+                      <blockquote className="mt-2 rounded-lg border-l-2 border-indigo-500 bg-indigo-50/70 px-2.5 py-1.5 font-semibold italic text-indigo-950 dark:bg-indigo-950/40 dark:text-indigo-100">
+                        “{parsedWriting.story.openingSentence}”
+                      </blockquote>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })() : isDropdown ? (
@@ -1788,58 +1822,237 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                     hasPromptedOptionImages ||
                     Boolean(optImgUrl);
                   const optIsSvg = hasSvgMarkup(opt) || opt.includes('\n');
-                  const isWideCard = optIsSvg || hasPromptBox;
+                  const hasVisualSplit = optIsSvg || Boolean(optImgUrl);
+                  const isWideCard = hasVisualSplit || hasPromptBox;
+                  const optionLetter = String.fromCharCode(65 + oIdx);
+
+                  if (hasVisualSplit) {
+                    return (
+                      <div
+                        key={oIdx}
+                        className="sm:col-span-2 space-y-2.5 rounded-xl border border-slate-200/80 bg-white/75 p-3 dark:border-slate-800 dark:bg-slate-900/65"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="inline-flex cursor-pointer items-center gap-2">
+                            <input
+                              type="radio"
+                              name={`correct-${q.tempId}`}
+                              checked={q.correct_index === oIdx}
+                              onChange={() => onUpdateQuestion(qIdx, { correct_index: oIdx })}
+                              title="Đánh dấu là đáp án đúng"
+                              className="h-4 w-4 text-emerald-600"
+                            />
+                            <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                              Phương án {optionLetter}.
+                            </span>
+                            {q.correct_index === oIdx && (
+                              <span className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                                Đáp án đúng
+                              </span>
+                            )}
+                          </label>
+                          {q.options.length > 2 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextOpts = q.options.filter((_, idx) => idx !== oIdx);
+                                const nextImages = Array.isArray(q.option_images)
+                                  ? q.option_images.filter((_, idx) => idx !== oIdx)
+                                  : undefined;
+                                const nextPrompts = Array.isArray(q.option_image_prompts)
+                                  ? q.option_image_prompts.filter((_, idx) => idx !== oIdx)
+                                  : undefined;
+                                const nextCorrect =
+                                  q.correct_index === oIdx
+                                    ? 0
+                                    : q.correct_index > oIdx
+                                      ? q.correct_index - 1
+                                      : q.correct_index;
+                                onUpdateQuestion(qIdx, {
+                                  options: nextOpts,
+                                  ...(nextImages ? { option_images: nextImages } : {}),
+                                  ...(nextPrompts ? { option_image_prompts: nextPrompts } : {}),
+                                  correct_index: Math.max(0, Math.min(nextOpts.length - 1, nextCorrect)),
+                                });
+                              }}
+                              title="Xóa phương án"
+                              className="rounded-lg border border-slate-200 p-1 text-slate-400 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:border-slate-700"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:items-stretch">
+                          {/* Left: SVG code / Option text + AI prompt */}
+                          <div className="flex min-w-0 flex-col gap-2">
+                            {optIsSvg ? (
+                              <textarea
+                                data-field={`option-${oIdx}`}
+                                rows={7}
+                                value={opt}
+                                onFocus={(e) => {
+                                  activeFieldRef.current = {
+                                    kind: 'option',
+                                    index: oIdx,
+                                    el: e.currentTarget,
+                                  };
+                                }}
+                                onChange={(e) => onUpdateOption(qIdx, oIdx, e.target.value)}
+                                placeholder={`Phương án ${optionLetter} (hỗ trợ SVG)`}
+                                className={`min-h-[150px] w-full flex-1 resize-y rounded-xl border px-3 py-2 font-mono text-[11px] leading-relaxed outline-none ${
+                                  lintOptionWarnings?.[oIdx]
+                                    ? 'border-amber-500 bg-amber-50/70 ring-2 ring-amber-400/50 dark:border-amber-400 dark:bg-amber-950/30 dark:ring-amber-400/40'
+                                    : q.correct_index === oIdx
+                                      ? 'border-emerald-400 bg-emerald-50/40 dark:border-emerald-700 dark:bg-emerald-950/20'
+                                      : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950'
+                                }`}
+                              />
+                            ) : (
+                              <input
+                                type="text"
+                                data-field={`option-${oIdx}`}
+                                value={opt}
+                                onFocus={(e) => {
+                                  activeFieldRef.current = {
+                                    kind: 'option',
+                                    index: oIdx,
+                                    el: e.currentTarget,
+                                  };
+                                }}
+                                onChange={(e) => onUpdateOption(qIdx, oIdx, e.target.value)}
+                                placeholder={`Phương án ${optionLetter}`}
+                                className={`w-full rounded-xl border px-3 py-2 text-xs outline-none ${
+                                  lintOptionWarnings?.[oIdx]
+                                    ? 'border-amber-500 bg-amber-50/70 ring-2 ring-amber-400/50 dark:border-amber-400 dark:bg-amber-950/30 dark:ring-amber-400/40'
+                                    : q.correct_index === oIdx
+                                      ? 'border-emerald-400 bg-emerald-50/40 dark:border-emerald-700 dark:bg-emerald-950/20'
+                                      : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950'
+                                }`}
+                              />
+                            )}
+                            {hasPromptBox && (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <input
+                                  type="text"
+                                  value={optPrompt}
+                                  onChange={(e) => {
+                                    const nextPrompts = q.options.map((_, i) =>
+                                      i === oIdx ? e.target.value : (q.option_image_prompts?.[i] ?? ''),
+                                    );
+                                    onUpdateQuestion(qIdx, { option_image_prompts: nextPrompts });
+                                  }}
+                                  placeholder={`Prompt tiếng Anh vẽ tranh ${optionLetter} (clean black-and-white line illustration...)`}
+                                  className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-700 outline-none focus:border-fuchsia-400 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                                />
+                                {optPrompt.trim() && !optImgUrl && (
+                                  <button
+                                    type="button"
+                                    disabled={drawingAiImages}
+                                    onClick={() => void handleDrawAiOptionImages(oIdx)}
+                                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-fuchsia-200 bg-fuchsia-50 px-2 py-1 text-[11px] font-bold text-fuchsia-700 hover:bg-fuchsia-100 disabled:opacity-60 dark:border-fuchsia-800 dark:bg-fuchsia-950/50 dark:text-fuchsia-300"
+                                  >
+                                    {drawingOptionIdx === oIdx ? (
+                                      <Loader2 className="h-3 w-3 animate-spin" />
+                                    ) : (
+                                      <Palette className="h-3 w-3" />
+                                    )}
+                                    Vẽ {optionLetter}
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                            {lintOptionWarnings?.[oIdx] && (
+                              <p className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                                ⚠️ {lintOptionWarnings[oIdx]}
+                              </p>
+                            )}
+                          </div>
+
+                          {/* Right: Live SVG / AI Image Preview */}
+                          <div className="flex min-w-0 flex-col items-center justify-center gap-2 rounded-xl border border-slate-200/80 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-950">
+                            {optImgUrl ? (
+                              <>
+                                <img
+                                  src={optImgUrl}
+                                  alt={`Tranh AI phương án ${optionLetter}`}
+                                  className="mx-auto max-h-44 w-full max-w-xs rounded-lg object-contain"
+                                />
+                                <div className="flex flex-wrap items-center justify-center gap-2">
+                                  {optPrompt.trim() && (
+                                    <button
+                                      type="button"
+                                      disabled={drawingAiImages}
+                                      onClick={() => void handleDrawAiOptionImages(oIdx)}
+                                      className="inline-flex items-center gap-1 rounded-lg border border-fuchsia-200 bg-fuchsia-50 px-2 py-0.5 text-[11px] font-bold text-fuchsia-700 hover:bg-fuchsia-100 disabled:opacity-60 dark:border-fuchsia-800 dark:bg-fuchsia-950/50 dark:text-fuchsia-300"
+                                    >
+                                      {drawingOptionIdx === oIdx ? (
+                                        <Loader2 className="h-3 w-3 animate-spin" />
+                                      ) : (
+                                        <RefreshCw className="h-3 w-3" />
+                                      )}
+                                      Vẽ lại tranh {optionLetter}
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const nextImages = q.options.map((_, i) =>
+                                        i === oIdx ? null : (q.option_images?.[i] ?? null),
+                                      );
+                                      onUpdateQuestion(qIdx, { option_images: nextImages });
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300"
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                    Xóa ảnh AI (dùng SVG)
+                                  </button>
+                                </div>
+                              </>
+                            ) : hasSvgMarkup(opt) ? (
+                              <MathChemRenderer content={opt} inline className="w-full" />
+                            ) : (
+                              <span className="text-[11px] font-medium text-slate-400">
+                                Khung xem trước SVG / Hình ảnh
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+
                   return (
                   <div key={oIdx} className={`space-y-1.5 ${isWideCard ? 'sm:col-span-2 rounded-xl border border-slate-200/80 bg-white/70 p-2.5 dark:border-slate-800 dark:bg-slate-900/60' : ''}`}>
-                    <div className={`flex gap-2 ${optIsSvg ? 'items-start' : 'items-center'}`}>
+                    <div className="flex items-center gap-2">
                       <input
                         type="radio"
                         name={`correct-${q.tempId}`}
                         checked={q.correct_index === oIdx}
                         onChange={() => onUpdateQuestion(qIdx, { correct_index: oIdx })}
                         title="Đánh dấu là đáp án đúng"
-                        className={`h-4 w-4 text-emerald-600 ${optIsSvg ? 'mt-1.5' : ''}`}
+                        className="h-4 w-4 text-emerald-600"
                       />
-                      <span className={`text-xs font-bold text-slate-500 ${optIsSvg ? 'mt-1' : ''}`}>
-                        {String.fromCharCode(65 + oIdx)}.
+                      <span className="text-xs font-bold text-slate-500">
+                        {optionLetter}.
                       </span>
-                      {optIsSvg ? (
-                        <textarea
-                          data-field={`option-${oIdx}`}
-                          rows={4}
-                          value={opt}
-                          onFocus={(e) => {
-                            activeFieldRef.current = { kind: 'option', index: oIdx, el: e.currentTarget };
-                          }}
-                          onChange={(e) => onUpdateOption(qIdx, oIdx, e.target.value)}
-                          placeholder={`Phương án ${String.fromCharCode(65 + oIdx)} (hỗ trợ SVG)`}
-                          className={`min-w-0 flex-1 rounded-xl border px-3 py-1.5 font-mono text-[11px] outline-none ${
-                            lintOptionWarnings?.[oIdx]
-                              ? 'border-amber-500 bg-amber-50/70 ring-2 ring-amber-400/50 dark:border-amber-400 dark:bg-amber-950/30 dark:ring-amber-400/40'
-                              : q.correct_index === oIdx
-                                ? 'border-emerald-400 bg-emerald-50/40 dark:border-emerald-700 dark:bg-emerald-950/20'
-                                : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950'
-                          }`}
-                        />
-                      ) : (
-                        <input
-                          type="text"
-                          data-field={`option-${oIdx}`}
-                          value={opt}
-                          onFocus={(e) => {
-                            activeFieldRef.current = { kind: 'option', index: oIdx, el: e.currentTarget };
-                          }}
-                          onChange={(e) => onUpdateOption(qIdx, oIdx, e.target.value)}
-                          placeholder={`Phương án ${String.fromCharCode(65 + oIdx)}`}
-                          className={`min-w-0 flex-1 rounded-xl border px-3 py-1.5 text-xs outline-none ${
-                            lintOptionWarnings?.[oIdx]
-                              ? 'border-amber-500 bg-amber-50/70 ring-2 ring-amber-400/50 dark:border-amber-400 dark:bg-amber-950/30 dark:ring-amber-400/40'
-                              : q.correct_index === oIdx
-                                ? 'border-emerald-400 bg-emerald-50/40 dark:border-emerald-700 dark:bg-emerald-950/20'
-                                : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950'
-                          }`}
-                        />
-                      )}
+                      <input
+                        type="text"
+                        data-field={`option-${oIdx}`}
+                        value={opt}
+                        onFocus={(e) => {
+                          activeFieldRef.current = { kind: 'option', index: oIdx, el: e.currentTarget };
+                        }}
+                        onChange={(e) => onUpdateOption(qIdx, oIdx, e.target.value)}
+                        placeholder={`Phương án ${optionLetter}`}
+                        className={`min-w-0 flex-1 rounded-xl border px-3 py-1.5 text-xs outline-none ${
+                          lintOptionWarnings?.[oIdx]
+                            ? 'border-amber-500 bg-amber-50/70 ring-2 ring-amber-400/50 dark:border-amber-400 dark:bg-amber-950/30 dark:ring-amber-400/40'
+                            : q.correct_index === oIdx
+                              ? 'border-emerald-400 bg-emerald-50/40 dark:border-emerald-700 dark:bg-emerald-950/20'
+                              : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950'
+                        }`}
+                      />
                       {q.options.length > 2 && (
                         <button
                           type="button"
@@ -1871,51 +2084,6 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                         </button>
                       )}
                     </div>
-                    {optImgUrl ? (
-                      <div className="space-y-1.5 pl-6">
-                        <div className="flex flex-col items-center gap-2 rounded-xl border border-fuchsia-200/80 bg-white p-2.5 dark:border-fuchsia-900/50 dark:bg-slate-950">
-                          <img
-                            src={optImgUrl}
-                            alt={`Tranh AI phương án ${String.fromCharCode(65 + oIdx)}`}
-                            className="mx-auto max-h-40 w-full max-w-xs rounded-lg object-contain"
-                          />
-                          <div className="flex flex-wrap items-center gap-2">
-                            {optPrompt.trim() && (
-                              <button
-                                type="button"
-                                disabled={drawingAiImages}
-                                onClick={() => void handleDrawAiOptionImages(oIdx)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-fuchsia-200 bg-fuchsia-50 px-2 py-0.5 text-[11px] font-bold text-fuchsia-700 hover:bg-fuchsia-100 disabled:opacity-60 dark:border-fuchsia-800 dark:bg-fuchsia-950/50 dark:text-fuchsia-300"
-                              >
-                                {drawingOptionIdx === oIdx ? (
-                                  <Loader2 className="h-3 w-3 animate-spin" />
-                                ) : (
-                                  <RefreshCw className="h-3 w-3" />
-                                )}
-                                Vẽ lại tranh {String.fromCharCode(65 + oIdx)}
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const nextImages = q.options.map((_, i) =>
-                                  i === oIdx ? null : (q.option_images?.[i] ?? null),
-                                );
-                                onUpdateQuestion(qIdx, { option_images: nextImages });
-                              }}
-                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300"
-                            >
-                              <Trash2 className="h-3 w-3" />
-                              Xóa ảnh AI (dùng SVG)
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    ) : hasSvgMarkup(opt) ? (
-                      <div className="pl-6">
-                        <MathChemRenderer content={opt} inline className="w-full" />
-                      </div>
-                    ) : null}
                     {hasPromptBox && (
                       <div className="flex flex-wrap items-center gap-1.5 pl-6">
                         <input
@@ -1927,10 +2095,10 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                             );
                             onUpdateQuestion(qIdx, { option_image_prompts: nextPrompts });
                           }}
-                          placeholder={`Prompt tiếng Anh vẽ tranh ${String.fromCharCode(65 + oIdx)} (clean black-and-white line illustration...)`}
+                          placeholder={`Prompt tiếng Anh vẽ tranh ${optionLetter} (clean black-and-white line illustration...)`}
                           className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-700 outline-none focus:border-fuchsia-400 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
                         />
-                        {optPrompt.trim() && !optImgUrl && (
+                        {optPrompt.trim() && (
                           <button
                             type="button"
                             disabled={drawingAiImages}
@@ -1942,7 +2110,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                             ) : (
                               <Palette className="h-3 w-3" />
                             )}
-                            Vẽ {String.fromCharCode(65 + oIdx)}
+                            Vẽ {optionLetter}
                           </button>
                         )}
                       </div>

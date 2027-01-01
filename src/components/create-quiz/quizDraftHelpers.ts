@@ -329,6 +329,9 @@ function sanitizeStoredDraftQuestions(rawQuestions: unknown): DraftQuestion[] {
   if (!Array.isArray(rawQuestions)) return [];
   return rawQuestions.filter((q): q is DraftQuestion => {
     if (!q || typeof q.content !== 'string') return false;
+    if (q.question_type === 'writing') {
+      return true;
+    }
     if (q.question_type === 'short_answer') {
       return Array.isArray(q.short_answers) && q.short_answers.length >= 1;
     }
