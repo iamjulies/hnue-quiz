@@ -157,6 +157,7 @@ export async function handleCfMedia(request, env, url, subPath, userId, authUser
     let bucket = (url.searchParams.get('bucket') || '').trim();
     let attemptId = (url.searchParams.get('attempt_id') || url.searchParams.get('attemptId') || '').trim();
     let extHint = (url.searchParams.get('ext') || url.searchParams.get('filename') || '').trim();
+    let nameHint = (url.searchParams.get('name') || url.searchParams.get('title') || '').trim();
     let mimeHint = '';
     let bytes = null;
 
@@ -177,6 +178,9 @@ export async function handleCfMedia(request, env, url, subPath, userId, authUser
       }
       if (!extHint) {
         extHint = String(formData.get('ext') || formData.get('filename') || file.name || '').trim();
+      }
+      if (!nameHint) {
+        nameHint = String(formData.get('name') || formData.get('title') || file.name || '').trim();
       }
       mimeHint = file.type || '';
       bytes = new Uint8Array(await file.arrayBuffer());
@@ -231,12 +235,21 @@ export async function handleCfMedia(request, env, url, subPath, userId, authUser
           : `media/omr-scans/${userId}/${safeAttemptId || Date.now()}.${fmt.ext}`;
 
     const isPublicBucket = bucket === 'question-images' || bucket === 'listening-audio';
+    const cleanOriginalName = (nameHint || extHint || '')
+      .replace(/[\r\n\t]+/g, ' ')
+      .replace(/^.*[\\/]/, '')
+      .trim()
+      .slice(0, 160);
     await env.R2_CDN.put(key, bytes, {
       httpMetadata: {
         contentType: fmt.contentType,
         cacheControl: isPublicBucket
           ? 'public, max-age=31536000, immutable'
           : 'private, max-age=3600',
+      },
+      customMetadata: {
+        ownerId: userId,
+        ...(cleanOriginalName ? { originalName: cleanOriginalName } : {}),
       },
     });
 
@@ -252,6 +265,102 @@ export async function handleCfMedia(request, env, url, subPath, userId, authUser
       ok: true,
       key,
       storagePath: `r2:${key}`,
+    });
+  }
+
+  if (subPath === '/media' && method === 'GET') {
+    const action = (url.searchParams.get('action') || 'list').trim().toLowerCase();
+    if (action !== 'list') {
+      return jsonResponse({ error: 'Unknown media GET action' }, 400);
+    }
+
+    const kind = url.searchParams.get('kind') === 'audio' ? 'audio' : 'image';
+    const requestedScope = (url.searchParams.get('scope') || '').trim().toLowerCase();
+    const includeAll = isAdm && requestedScope === 'all';
+    const safeUserSeg = String(userId || 'anon').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const limitParam = Number(url.searchParams.get('limit'));
+    const maxItems = Number.isFinite(limitParam)
+      ? Math.min(200, Math.max(10, Math.round(limitParam)))
+      : 100;
+
+    const scanPrefixes =
+      kind === 'audio'
+        ? includeAll
+          ? ['media/listening-audio/', 'listening-audio/', 'audio/listening/']
+          : [`media/listening-audio/${userId}/`, `listening-audio/${userId}/`, 'audio/listening/']
+        : includeAll
+          ? ['media/question-images/', 'question-images/', 'quiz-images/']
+          : [
+              `media/question-images/${userId}/`,
+              `question-images/${userId}/`,
+              `quiz-images/${safeUserSeg}/`,
+            ];
+
+    const itemMap = new Map();
+    for (const prefix of scanPrefixes) {
+      let cursor;
+      let page = 0;
+      const isSharedTtsPrefix = prefix === 'audio/listening/' && !includeAll;
+
+      do {
+        const listed = await env.R2_CDN.list({
+          prefix,
+          limit: 400,
+          ...(cursor ? { cursor } : {}),
+          include: ['customMetadata', 'httpMetadata'],
+        });
+        for (const obj of listed.objects || []) {
+          if (!obj || !obj.key || obj.key.endsWith('/')) continue;
+          const meta = obj.customMetadata || {};
+          if (isSharedTtsPrefix && meta.ownerId !== userId && meta.createdBy !== userId) {
+            continue;
+          }
+          if (itemMap.has(obj.key)) continue;
+
+          const fileTail = obj.key.split('/').pop() || obj.key;
+          const isAiGenerated =
+            obj.key.startsWith('quiz-images/') ||
+            obj.key.startsWith('audio/listening/') ||
+            Boolean(meta.prompt) ||
+            Boolean(meta.provider);
+          const displayName = (
+            meta.originalName ||
+            meta.title ||
+            meta.prompt ||
+            fileTail
+          )
+            .toString()
+            .trim();
+
+          itemMap.set(obj.key, {
+            key: obj.key,
+            url: `https://cdn.iamjulies.id.vn/${obj.key}`,
+            name: displayName || fileTail,
+            ...(meta.prompt ? { prompt: String(meta.prompt) } : {}),
+            size: Number(obj.size ?? 0),
+            uploadedAt:
+              obj.uploaded instanceof Date
+                ? obj.uploaded.toISOString()
+                : String(obj.uploaded || ''),
+            contentType: obj.httpMetadata?.contentType || '',
+            source: isAiGenerated ? 'ai' : 'upload',
+          });
+        }
+        cursor = listed.truncated ? listed.cursor : undefined;
+        page += 1;
+      } while (cursor && page < 3);
+    }
+
+    const sortedItems = Array.from(itemMap.values())
+      .sort((a, b) => Date.parse(b.uploadedAt || '0') - Date.parse(a.uploadedAt || '0'))
+      .slice(0, maxItems);
+
+    return jsonResponse({
+      ok: true,
+      kind,
+      scope: includeAll ? 'all' : 'mine',
+      isAdmin: isAdm,
+      items: sortedItems,
     });
   }
 
@@ -306,14 +415,46 @@ export async function handleCfMedia(request, env, url, subPath, userId, authUser
       return jsonResponse({ ok: true, deleted: 0 });
     }
 
-    const authorizedKeys = normalizedKeys.filter((k) => {
-      if (isAdm) return k.startsWith('media/');
-      return (
+    const safeUserSeg = String(userId || 'anon').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const authorizedKeys = [];
+    for (const k of normalizedKeys) {
+      if (isAdm) {
+        if (
+          k.startsWith('media/') ||
+          k.startsWith('quiz-images/') ||
+          k.startsWith('question-images/') ||
+          k.startsWith('listening-audio/') ||
+          k.startsWith('audio/listening/')
+        ) {
+          authorizedKeys.push(k);
+        }
+        continue;
+      }
+      if (
         k.startsWith(`media/question-images/${userId}/`) ||
+        k.startsWith(`question-images/${userId}/`) ||
         k.startsWith(`media/omr-scans/${userId}/`) ||
-        k.startsWith(`media/listening-audio/${userId}/`)
-      );
-    });
+        k.startsWith(`media/listening-audio/${userId}/`) ||
+        k.startsWith(`listening-audio/${userId}/`) ||
+        k.startsWith(`quiz-images/${safeUserSeg}/`)
+      ) {
+        authorizedKeys.push(k);
+        continue;
+      }
+      if (k.startsWith('audio/listening/')) {
+        try {
+          const head = await env.R2_CDN.head(k);
+          if (
+            head &&
+            (head.customMetadata?.ownerId === userId || head.customMetadata?.createdBy === userId)
+          ) {
+            authorizedKeys.push(k);
+          }
+        } catch {
+          // ignore head error
+        }
+      }
+    }
     if (authorizedKeys.length === 0) {
       return jsonResponse({ error: 'Forbidden' }, 403);
     }

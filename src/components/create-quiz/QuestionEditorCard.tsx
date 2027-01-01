@@ -10,6 +10,7 @@ import {
   ClipboardCopy,
   Copy,
   Eye,
+  FolderOpen,
   Headphones,
   ImagePlus,
   Loader2,
@@ -61,6 +62,7 @@ import { MathChemRenderer } from '../MathChemRenderer';
 import { QuestionImageViewer } from '../QuestionImageViewer';
 import { OptionVisualContent } from '../quiz/OptionVisualContent';
 import { ListeningAudioComposerModal } from './ListeningAudioComposerModal';
+import { R2ImagePickerModal } from './R2ImagePickerModal';
 
 interface QuestionEditorCardProps {
   q: DraftQuestion;
@@ -189,6 +191,9 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
   const [sharedChoicesInput, setSharedChoicesInput] = useState('');
   const [showPassage, setShowPassage] = useState(() => Boolean(q.passage?.trim()));
   const [showListeningModal, setShowListeningModal] = useState(false);
+  const [r2ImagePickerTarget, setR2ImagePickerTarget] = useState<
+    { kind: 'question' } | { kind: 'option'; index: number } | null
+  >(null);
   const [isFieldFocused, setIsFieldFocused] = useState(false);
 
   const passageHasAudio = hasAudioBlockInPassage(q.passage);
@@ -1240,6 +1245,14 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                   </>
                 )}
               </button>
+              <button
+                type="button"
+                onClick={() => setR2ImagePickerTarget({ kind: 'question' })}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50/75 px-2.5 py-1.5 text-xs font-semibold text-sky-800 transition hover:border-sky-300 hover:bg-sky-100 dark:border-sky-800/70 dark:bg-sky-950/40 dark:text-sky-200 dark:hover:bg-sky-950/70"
+              >
+                <FolderOpen className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                🖼️ Chọn từ kho ảnh R2
+              </button>
               {!hasSvgMarkup(q.content) && !isTf && !isShort && !isDropdown && (
                 <button
                   type="button"
@@ -1556,6 +1569,14 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                           </p>
                         )}
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => setR2ImagePickerTarget({ kind: 'option', index: oIdx })}
+                        title={`Chọn ảnh từ kho R2 cho phương án ${String.fromCharCode(65 + oIdx)}`}
+                        className="rounded-lg border border-slate-200 p-1 text-slate-400 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-600 dark:border-slate-700 dark:hover:border-sky-800 dark:hover:bg-sky-950/50 dark:hover:text-sky-300"
+                      >
+                        <FolderOpen className="h-3.5 w-3.5" />
+                      </button>
                       {q.options.length > 2 && (
                         <button
                           type="button"
@@ -1851,7 +1872,15 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                               </span>
                             )}
                           </label>
-                          {q.options.length > 2 && (
+                          <button
+                        type="button"
+                        onClick={() => setR2ImagePickerTarget({ kind: 'option', index: oIdx })}
+                        title={`Chọn ảnh từ kho R2 cho phương án ${optionLetter}`}
+                        className="rounded-lg border border-slate-200 p-1 text-slate-400 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-600 dark:border-slate-700 dark:hover:border-sky-800 dark:hover:bg-sky-950/50 dark:hover:text-sky-300"
+                      >
+                        <FolderOpen className="h-3.5 w-3.5" />
+                      </button>
+                      {q.options.length > 2 && (
                             <button
                               type="button"
                               onClick={() => {
@@ -2016,6 +2045,14 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                                 Khung xem trước SVG / Hình ảnh
                               </span>
                             )}
+                            <button
+                              type="button"
+                              onClick={() => setR2ImagePickerTarget({ kind: 'option', index: oIdx })}
+                              className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50/80 px-2.5 py-1 text-[11px] font-bold text-sky-800 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200"
+                            >
+                              <FolderOpen className="h-3 w-3 text-sky-600 dark:text-sky-400" />
+                              🖼️ Chọn từ kho ảnh R2
+                            </button>
                           </div>
                         </div>
                       </div>
@@ -2053,6 +2090,14 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                               : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950'
                         }`}
                       />
+                      <button
+                        type="button"
+                        onClick={() => setR2ImagePickerTarget({ kind: 'option', index: oIdx })}
+                        title={`Chọn ảnh từ kho R2 cho phương án ${optionLetter}`}
+                        className="rounded-lg border border-slate-200 p-1 text-slate-400 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-600 dark:border-slate-700 dark:hover:border-sky-800 dark:hover:bg-sky-950/50 dark:hover:text-sky-300"
+                      >
+                        <FolderOpen className="h-3.5 w-3.5" />
+                      </button>
                       {q.options.length > 2 && (
                         <button
                           type="button"
@@ -2163,6 +2208,27 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
           }
           if (nextPassage.trim()) {
             setShowPassage(true);
+          }
+        }}
+      />
+      <R2ImagePickerModal
+        open={Boolean(r2ImagePickerTarget)}
+        targetLabel={
+          r2ImagePickerTarget?.kind === 'option'
+            ? `Câu ${qIdx + 1} • Phương án ${String.fromCharCode(65 + r2ImagePickerTarget.index)}`
+            : `Câu ${qIdx + 1} • Ảnh minh họa`
+        }
+        isAdmin={effectiveCanUsePremiumAi}
+        onClose={() => setR2ImagePickerTarget(null)}
+        onSelectUrl={(selectedUrl) => {
+          if (!r2ImagePickerTarget) return;
+          if (r2ImagePickerTarget.kind === 'question') {
+            onUpdateQuestion(qIdx, { image_url: selectedUrl, needs_image: false });
+          } else {
+            const nextImages = q.options.map((_, i) =>
+              i === r2ImagePickerTarget.index ? selectedUrl : (q.option_images?.[i] ?? null),
+            );
+            onUpdateQuestion(qIdx, { option_images: nextImages });
           }
         }}
       />

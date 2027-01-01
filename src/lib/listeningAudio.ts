@@ -316,6 +316,7 @@ export async function uploadListeningAudioFile(
       bucket: 'listening-audio',
       blob: file,
       ext: finalExt,
+      name: file.name,
     });
     if (!uploaded.publicUrl) {
       throw new Error('Không nhận được URL audio sau khi tải lên R2.');
@@ -345,6 +346,7 @@ export async function generateListeningAudioWithAzure(params: {
   accent?: 'en-US' | 'en-GB' | 'vi-VN';
   rate?: string | number;
   voice?: string;
+  title?: string;
 }) {
   return await cfTts.generateListeningAudio(params);
 }

@@ -413,6 +413,13 @@ export async function handleCfAiImage(request, env, userId, method, hasPremiumAc
       contentType,
       cacheControl: 'public, max-age=31536000, immutable',
     },
+    customMetadata: {
+      ownerId: userId,
+      originalName: cleanPrompt.slice(0, 140),
+      prompt: cleanPrompt.slice(0, 240),
+      model: String(usedModel || ''),
+      engine: String(usedEngine || ''),
+    },
   });
 
   return jsonResponse({

@@ -1137,12 +1137,32 @@ export const cfContent = {
   },
 };
 
+export interface CfMediaItem {
+  key: string;
+  url: string;
+  name: string;
+  prompt?: string;
+  size: number;
+  uploadedAt: string;
+  contentType?: string;
+  source?: 'ai' | 'upload';
+}
+
+export interface CfMediaListResponse {
+  ok: boolean;
+  kind: 'image' | 'audio';
+  scope: 'mine' | 'all';
+  isAdmin: boolean;
+  items: CfMediaItem[];
+}
+
 export const cfMedia = {
   async upload(params: {
     bucket: 'question-images' | 'omr-scans' | 'listening-audio';
     blob: Blob;
     ext: string;
     attemptId?: string;
+    name?: string;
   }): Promise<{
     ok: boolean;
     key: string;
@@ -1163,6 +1183,9 @@ export const cfMedia = {
     });
     if (params.attemptId) {
       qs.set('attempt_id', params.attemptId);
+    }
+    if (params.name?.trim()) {
+      qs.set('name', params.name.trim().slice(0, 140));
     }
 
     const res = await fetch(`${PUBLIC_CACHE_URL}/api/cf/media/upload?${qs.toString()}`, {
@@ -1200,6 +1223,22 @@ export const cfMedia = {
       throw new Error('Không thể tạo liên kết xem ảnh từ R2.');
     }
     return data.signedUrl;
+  },
+
+  async list(params: {
+    kind: 'image' | 'audio';
+    scope?: 'mine' | 'all';
+    limit?: number;
+  }): Promise<CfMediaListResponse> {
+    const qs = new URLSearchParams({
+      action: 'list',
+      kind: params.kind,
+    });
+    if (params.scope) qs.set('scope', params.scope);
+    if (params.limit) qs.set('limit', String(params.limit));
+    return await cfRequest<CfMediaListResponse>(`/api/cf/media?${qs.toString()}`, {
+      method: 'GET',
+    });
   },
 
   async removeKeys(keysOrUrls: string[]): Promise<void> {
@@ -1315,6 +1354,7 @@ export const cfTts = {
     femaleVoice?: string;
     rate?: string | number;
     breakMs?: number;
+    title?: string;
   }): Promise<CfListeningTtsResponse> {
     return await cfRequest('/api/cf/tts/listening', {
       method: 'POST',

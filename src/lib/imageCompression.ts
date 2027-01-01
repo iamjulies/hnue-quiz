@@ -99,6 +99,7 @@ export async function uploadQuestionImage(file: File | Blob, userId: string): Pr
       bucket: 'question-images',
       blob,
       ext,
+      name: file instanceof File && file.name ? file.name : `image.${ext}`,
     });
     if (!uploaded.publicUrl) {
       throw new Error('Không nhận được URL ảnh sau khi tải lên R2.');

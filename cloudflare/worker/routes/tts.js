@@ -2003,6 +2003,16 @@ export async function handleListeningTtsRequest(request, env, userId) {
       return jsonResponse({ error: 'Audio Listening tạo ra không hợp lệ (quá nhỏ).' }, 502);
     }
 
+    const rawScriptSnippet = normalizedScript
+      .split('\n')
+      .map((l) => l.trim())
+      .find((l) => l.length > 0) || 'Listening Audio';
+    const customTitle =
+      typeof body.title === 'string' && body.title.trim()
+        ? body.title.trim()
+        : rawScriptSnippet.replace(/^(?:Narrator|Man|Woman|Speaker\s*[A-Z0-9])\s*[:：]\s*/i, '').trim();
+    const cleanTitle = customTitle.replace(/[\r\n\t]+/g, ' ').slice(0, 140);
+
     await env.R2_CDN.put(r2Key, audioBytes, {
       httpMetadata: {
         contentType: 'audio/mpeg',
@@ -2013,6 +2023,8 @@ export async function handleListeningTtsRequest(request, env, userId) {
         accent: accentProfile.id,
         rate: safeRate,
         createdBy: userId,
+        ownerId: userId,
+        ...(cleanTitle ? { title: cleanTitle, originalName: `${cleanTitle}.mp3` } : {}),
       },
     });
 

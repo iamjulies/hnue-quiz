@@ -1,15 +1,22 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
+  FolderOpen,
   Headphones,
   Loader2,
   Mic,
+  RefreshCw,
+  Search,
   Sparkles,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
+import { isAdminEmail } from '../../lib/admin';
+import { useAuth } from '../../lib/auth';
+import { cfMedia, type CfMediaItem } from '../../lib/cfDataApi';
 import {
   composeAudioFenceBlock,
   extractFirstAudioBlockFromPassage,
@@ -47,7 +54,9 @@ export const ListeningAudioComposerModal: React.FC<ListeningAudioComposerModalPr
   onClose,
   onApply,
 }) => {
-  const [sourceTab, setSourceTab] = useState<'azure' | 'upload'>('azure');
+  const { user } = useAuth();
+  const isAdmin = isAdminEmail(user?.email);
+  const [sourceTab, setSourceTab] = useState<'azure' | 'upload' | 'library'>('azure');
   const [title, setTitle] = useState('');
   const [audioUrl, setAudioUrl] = useState('');
   const [transcript, setTranscript] = useState('');
@@ -63,6 +72,45 @@ export const ListeningAudioComposerModal: React.FC<ListeningAudioComposerModalPr
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [hasExistingAudioBlock, setHasExistingAudioBlock] = useState(false);
+  const [libraryItems, setLibraryItems] = useState<CfMediaItem[]>([]);
+  const [libraryLoading, setLibraryLoading] = useState(false);
+  const [libraryError, setLibraryError] = useState<string | null>(null);
+  const [libraryQuery, setLibraryQuery] = useState('');
+  const [libraryScope, setLibraryScope] = useState<'mine' | 'all'>('mine');
+  const [deletingLibraryKey, setDeletingLibraryKey] = useState<string | null>(null);
+
+  const loadAudioLibrary = useCallback(async (targetScope: 'mine' | 'all') => {
+    setLibraryLoading(true);
+    setLibraryError(null);
+    try {
+      const res = await cfMedia.list({
+        kind: 'audio',
+        scope: targetScope,
+        limit: 120,
+      });
+      setLibraryItems(Array.isArray(res.items) ? res.items : []);
+    } catch (err) {
+      setLibraryError(
+        err instanceof Error ? err.message : 'Không thể tải danh sách Audio từ kho R2.',
+      );
+    } finally {
+      setLibraryLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!open || sourceTab !== 'library') return;
+    void loadAudioLibrary(libraryScope);
+  }, [open, sourceTab, libraryScope, loadAudioLibrary]);
+
+  const filteredLibraryItems = useMemo(() => {
+    const q = libraryQuery.trim().toLowerCase();
+    if (!q) return libraryItems;
+    return libraryItems.filter(
+      (item) =>
+        item.name.toLowerCase().includes(q) || item.key.toLowerCase().includes(q),
+    );
+  }, [libraryItems, libraryQuery]);
 
   useEffect(() => {
     if (!open) return;
@@ -105,6 +153,7 @@ export const ListeningAudioComposerModal: React.FC<ListeningAudioComposerModalPr
         script: cleanScript,
         accent,
         rate,
+        title: title.trim() || undefined,
       });
       setAudioUrl(res.publicUrl);
       const providerLabel =
@@ -249,7 +298,7 @@ export const ListeningAudioComposerModal: React.FC<ListeningAudioComposerModalPr
 
         <div className="flex-1 space-y-4 overflow-y-auto p-5">
           {/* Source tabs */}
-          <div className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-slate-50/90 p-1 dark:border-slate-800 dark:bg-slate-950">
+          <div className="grid grid-cols-1 gap-1.5 rounded-2xl border border-slate-200 bg-slate-50/90 p-1 sm:grid-cols-3 dark:border-slate-800 dark:bg-slate-950">
             <button
               type="button"
               onClick={() => setSourceTab('azure')}
@@ -273,6 +322,18 @@ export const ListeningAudioComposerModal: React.FC<ListeningAudioComposerModalPr
             >
               <Upload className="h-3.5 w-3.5" />
               Upload file .mp3 có sẵn
+            </button>
+            <button
+              type="button"
+              onClick={() => setSourceTab('library')}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition ${
+                sourceTab === 'library'
+                  ? 'bg-gradient-to-r from-indigo-600 to-teal-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+              }`}
+            >
+              <FolderOpen className="h-3.5 w-3.5" />
+              📂 Kho Audio R2
             </button>
           </div>
 
@@ -378,7 +439,7 @@ export const ListeningAudioComposerModal: React.FC<ListeningAudioComposerModalPr
                 </button>
               </div>
             </div>
-          ) : (
+          ) : sourceTab === 'upload' ? (
             <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/60">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -449,6 +510,171 @@ export const ListeningAudioComposerModal: React.FC<ListeningAudioComposerModalPr
                   className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs leading-relaxed text-slate-900 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                 />
               </div>
+            </div>
+          ) : (
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/60">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative min-w-[180px] flex-1">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={libraryQuery}
+                    onChange={(e) => setLibraryQuery(e.target.value)}
+                    placeholder="Tìm tên file audio hoặc tiêu đề..."
+                    className="w-full rounded-xl border border-slate-300 bg-white py-1.5 pr-3 pl-8 text-xs text-slate-900 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                </div>
+                {isAdmin && (
+                  <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5 text-[11px] font-bold dark:border-slate-700 dark:bg-slate-900">
+                    <button
+                      type="button"
+                      onClick={() => setLibraryScope('mine')}
+                      className={`rounded-lg px-2 py-1 ${
+                        libraryScope === 'mine'
+                          ? 'bg-teal-600 text-white'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      Của tôi
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLibraryScope('all')}
+                      className={`rounded-lg px-2 py-1 ${
+                        libraryScope === 'all'
+                          ? 'bg-teal-600 text-white'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      Tất cả R2
+                    </button>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  disabled={libraryLoading}
+                  onClick={() => void loadAudioLibrary(libraryScope)}
+                  className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${libraryLoading ? 'animate-spin' : ''}`} />
+                  Làm mới
+                </button>
+              </div>
+
+              {libraryError && (
+                <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{libraryError}</span>
+                </div>
+              )}
+
+              {libraryLoading ? (
+                <div className="flex min-h-[160px] flex-col items-center justify-center gap-2 text-xs font-semibold text-slate-500">
+                  <Loader2 className="h-5 w-5 animate-spin text-teal-600" />
+                  Đang tải danh sách Audio từ kho R2...
+                </div>
+              ) : filteredLibraryItems.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-300 p-5 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                  {libraryItems.length === 0
+                    ? 'Chưa có file âm thanh nào trên R2 của bạn.'
+                    : 'Không tìm thấy file âm thanh phù hợp.'}
+                </div>
+              ) : (
+                <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                  {filteredLibraryItems.map((item) => {
+                    const isSelectedUrl = audioUrl.trim() === item.url;
+                    const sizeMb = (item.size / (1024 * 1024)).toFixed(2);
+                    const dateLabel = item.uploadedAt
+                      ? new Date(item.uploadedAt).toLocaleDateString('vi-VN')
+                      : '';
+                    return (
+                      <div
+                        key={item.key}
+                        className={`space-y-2 rounded-xl border p-3 transition ${
+                          isSelectedUrl
+                            ? 'border-teal-500 bg-teal-50/70 dark:border-teal-600 dark:bg-teal-950/35'
+                            : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-extrabold ${
+                                  item.source === 'ai'
+                                    ? 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300'
+                                    : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300'
+                                }`}
+                              >
+                                {item.source === 'ai' ? 'Azure TTS' : 'Upload'}
+                              </span>
+                              <span className="truncate text-xs font-bold text-slate-900 dark:text-slate-100">
+                                {item.name}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                              {sizeMb} MB{dateLabel ? ` • ${dateLabel}` : ''}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={deletingLibraryKey === item.key}
+                              onClick={async () => {
+                                setDeletingLibraryKey(item.key);
+                                try {
+                                  await cfMedia.removeKeys([item.key]);
+                                  setLibraryItems((prev) =>
+                                    prev.filter((x) => x.key !== item.key),
+                                  );
+                                } catch (err) {
+                                  setLibraryError(
+                                    err instanceof Error ? err.message : 'Không thể xóa file R2.',
+                                  );
+                                } finally {
+                                  setDeletingLibraryKey(null);
+                                }
+                              }}
+                              title="Xóa file này khỏi R2"
+                              className="rounded-lg border border-rose-200 bg-rose-50 p-1.5 text-rose-600 hover:bg-rose-100 disabled:opacity-50 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300"
+                            >
+                              {deletingLibraryKey === item.key ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAudioUrl(item.url);
+                                if (!title.trim() && item.name) {
+                                  setTitle(item.name.replace(/\.(mp3|wav|m4a|ogg|webm)$/i, ''));
+                                }
+                                setSelectedAudioFile(null);
+                                setErrorMsg(null);
+                                setStatusMsg(
+                                  `Đã chọn "${item.name}" từ Kho Audio R2 — bấm "Chèn vào Passage" để hoàn tất.`,
+                                );
+                              }}
+                              className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
+                                isSelectedUrl
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-teal-600 text-white hover:bg-teal-700'
+                              }`}
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              {isSelectedUrl ? 'Đang chọn' : 'Chọn dùng'}
+                            </button>
+                          </div>
+                        </div>
+                        <audio controls preload="none" src={item.url} className="h-8 w-full" />
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 
