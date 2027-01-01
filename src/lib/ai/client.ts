@@ -699,20 +699,25 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
       ? obj.options.map((o) => stripCitationTags(String(o)).trim())
       : [];
 
+    const rawPassage = typeof obj.passage === 'string' ? stripCitationTags(obj.passage).trim() : '';
     const rawTf = Array.isArray(obj.tf_answers)
       ? obj.tf_answers
       : Array.isArray(obj.tfAnswers)
         ? obj.tfAnswers
         : null;
-    const rawShortRaw = Array.isArray(obj.short_answers)
-      ? obj.short_answers
-      : Array.isArray(obj.shortAnswers)
-        ? obj.shortAnswers
-        : typeof obj.short_answer === 'string' || typeof obj.short_answer === 'number'
-          ? [String(obj.short_answer)]
-          : typeof obj.correct_answer === 'string' || typeof obj.correct_answer === 'number'
-            ? [String(obj.correct_answer)]
-            : null;
+    const rawShortCandidate =
+      obj.short_answers ??
+      obj.shortAnswers ??
+      obj.short_answer ??
+      obj.shortAnswer ??
+      null;
+    const rawShortRaw = Array.isArray(rawShortCandidate)
+      ? rawShortCandidate
+      : typeof rawShortCandidate === 'string' || typeof rawShortCandidate === 'number'
+        ? [String(rawShortCandidate)]
+        : typeof obj.correct_answer === 'string' || typeof obj.correct_answer === 'number'
+          ? [String(obj.correct_answer)]
+          : null;
     const rawCorrectIndices = Array.isArray(obj.correct_indices)
       ? obj.correct_indices
       : Array.isArray(obj.correctIndices)
@@ -724,9 +729,20 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
         ? obj.matchItems
         : null;
 
+    const hasPetWritingCue =
+      /<!--\s*PET_WRITING\s*:/i.test(rawPassage) ||
+      /<!--\s*PET_WRITING\s*:/i.test(content) ||
+      (rawOptions.length === 0 &&
+        /\b(?:write\s+(?:an?\s+)?email\b.*notes|choose\s+one\s+of\s+these\s+questions|write\s+your\s+(?:answer|article|story)\s+in\s+about\s+\d+\s+words)\b/i.test(
+          `${rawPassage}\n${content}`,
+        ));
+
     const rawType = String(obj.question_type ?? obj.questionType ?? '').toLowerCase();
     const questionType: QuestionType =
-      rawType === 'writing' || rawType === 'pet_writing' || rawType === 'essay'
+      hasPetWritingCue ||
+      rawType === 'writing' ||
+      rawType === 'pet_writing' ||
+      rawType === 'essay'
         ? 'writing'
         : rawType === 'dropdown_match' ||
             rawType === 'dropdown' ||
@@ -741,7 +757,7 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
             : rawType === 'short_answer' ||
                 rawType === 'short' ||
                 rawType === 'sa' ||
-                (rawShortRaw !== null && rawTf === null)
+                (rawShortRaw !== null && rawTf === null && rawOptions.length === 0)
               ? 'short_answer'
               : rawType === 'true_false' || rawType === 'tf' || rawTf !== null
                 ? 'true_false'
@@ -783,7 +799,11 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
       options = cleanedMulti;
       const idxSet = new Set<number>();
       for (const rawIdx of rawCorrectIndices ?? []) {
-        const n = Number(rawIdx);
+        let n = Number(rawIdx);
+        if (!Number.isInteger(n) && typeof rawIdx === 'string') {
+          const ltr = rawIdx.trim().toUpperCase();
+          if (/^[A-H]$/.test(ltr)) n = ltr.charCodeAt(0) - 65;
+        }
         if (Number.isInteger(n) && n >= 0 && n < options.length) {
           idxSet.add(n);
         }
@@ -791,7 +811,12 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
       correctIndices = idxSet.size > 0 ? Array.from(idxSet).sort((a, b) => a - b) : [0];
     } else if (questionType === 'short_answer') {
       options = [];
-      const cleanedShort = (rawShortRaw ?? [])
+      const fallbackText =
+        typeof obj.answer === 'string' || typeof obj.answer === 'number'
+          ? [String(obj.answer)]
+          : [];
+      const sourceShort = rawShortRaw ?? fallbackText;
+      const cleanedShort = sourceShort
         .map((s) => stripCitationTags(String(s)).normalize('NFC').trim())
         .filter(Boolean);
       shortAnswers = cleanedShort.length > 0 ? cleanedShort : [rawOptions[0] || '0'];
@@ -820,15 +845,33 @@ export function parseQuestionsFromRawJson(raw: string): DraftQuestion[] {
       options = cleanedMcq;
     }
 
-    let correctIdx = Number(obj.correct_index ?? obj.correctIndex ?? 0);
-    if (
-      questionType !== 'mcq' ||
-      !Number.isInteger(correctIdx) ||
-      correctIdx < 0 ||
-      correctIdx >= options.length
-    ) {
-      correctIdx = 0;
-    }
+    const resolveMcqCorrectIdx = (): number => {
+      if (questionType !== 'mcq' || options.length === 0) return 0;
+      const rawCandidate = obj.correct_index ?? obj.correctIndex ?? obj.answer ?? obj.correct_answer;
+      if (typeof rawCandidate === 'number' && Number.isInteger(rawCandidate)) {
+        if (rawCandidate >= 0 && rawCandidate < options.length) return rawCandidate;
+        if (rawCandidate === options.length) return options.length - 1;
+        return 0;
+      }
+      if (typeof rawCandidate === 'string') {
+        const clean = rawCandidate.trim();
+        if (/^[0-7]$/.test(clean)) {
+          const n = Number(clean);
+          return n < options.length ? n : 0;
+        }
+        const letterMatch = clean.match(/^([A-Ha-h])(?:[.)\s]|$)/);
+        if (letterMatch) {
+          const n = letterMatch[1].toUpperCase().charCodeAt(0) - 65;
+          if (n >= 0 && n < options.length) return n;
+        }
+        const normClean = clean.toLowerCase();
+        const textMatchIdx = options.findIndex((opt) => opt.trim().toLowerCase() === normClean);
+        if (textMatchIdx >= 0) return textMatchIdx;
+      }
+      return 0;
+    };
+
+    const correctIdx = resolveMcqCorrectIdx();
 
     const diffRaw = String(obj.difficulty ?? 'medium').toLowerCase();
     const difficulty: Difficulty =
@@ -1712,6 +1755,179 @@ export async function transcribeAudioWithPersonalGemini(params: {
   throw new Error(`Không thể chép Transcript tự động bằng Gemini. Chi tiết: ${lastError}`);
 }
 
+export interface ConvertImportAuditReport {
+  importedCount: number;
+  repairs: string[];
+  missingImageIndices: number[];
+  missingAudioIndices: number[];
+  missingOptionImageIndices: number[];
+  suspectAnswerIndices: number[];
+}
+
+const PASSAGE_BACKREF_RE =
+  /^(?:\(|\[)?(?:same\s+(?:passage\s+)?as\s+above|same\s+text\s+as\s+above|see\s+(?:passage|text|audio)\s+above|như\s+trên|dùng\s+chung\s+(?:đoạn|bài|ngữ\s+liệu)\s+trên|giống\s+câu\s+trước)(?:\)|\])?\.?$/i;
+
+const AUDIO_BLOCK_LOCAL_RE = /```audio\s*\r?\n([\s\S]*?)```/i;
+
+function extractAudioUrlFromPassageLocal(passage: string): { hasAudio: boolean; hasUrl: boolean } {
+  const m = passage.match(AUDIO_BLOCK_LOCAL_RE);
+  if (!m) return { hasAudio: false, hasUrl: false };
+  const urlMatch = m[1].match(/^\s*(?:url|src|audio)\s*:\s*(.*)$/im);
+  const urlVal = urlMatch ? urlMatch[1].trim() : '';
+  return { hasAudio: true, hasUrl: urlVal.length > 0 };
+}
+
+export function normalizeAndAuditConvertedQuestions(
+  rawQuestions: DraftQuestion[],
+  options?: { questionOffset?: number },
+): { questions: DraftQuestion[]; report: ConvertImportAuditReport } {
+  const offset = options?.questionOffset ?? 0;
+  let writingPromotedCount = 0;
+  let sharedPassageFixedCount = 0;
+  let shortArrayFixedCount = 0;
+
+  let activeSharedPassage = '';
+  let activeBankSignature = '';
+
+  const normalized = rawQuestions.map((q, idx) => {
+    let nextQ: DraftQuestion = { ...q };
+    let passageClean = (nextQ.passage || '').trim();
+
+    // 1) Auto-repair PET Writing misclassified as mcq/short_answer
+    if (
+      nextQ.question_type !== 'writing' &&
+      /<!--\s*PET_WRITING\s*:/i.test(passageClean || nextQ.content || '')
+    ) {
+      nextQ = {
+        ...nextQ,
+        question_type: 'writing',
+        options: [],
+        short_answers: undefined,
+        correct_index: 0,
+      };
+      writingPromotedCount += 1;
+    }
+
+    // 2) Ensure short_answers is cleanly normalized array
+    if (nextQ.question_type === 'short_answer') {
+      const rawArr = Array.isArray(nextQ.short_answers)
+        ? nextQ.short_answers.map((s) => String(s ?? '').trim()).filter(Boolean)
+        : [];
+      if (rawArr.length === 0) {
+        shortArrayFixedCount += 1;
+      }
+      nextQ = {
+        ...nextQ,
+        options: [],
+        short_answers: rawArr.length > 0 ? rawArr : ['0'],
+      };
+    }
+
+    // 3) Detect explicit back-reference placeholder or missing shared passage in cluster
+    const hadExplicitBackRef = Boolean(passageClean && PASSAGE_BACKREF_RE.test(passageClean));
+    if (hadExplicitBackRef) {
+      passageClean = '';
+    }
+
+    const bankSig =
+      nextQ.options.length >= 7 ? nextQ.options.join('|').toLowerCase() : '';
+    const hasAudio = AUDIO_BLOCK_LOCAL_RE.test(passageClean);
+
+    if (passageClean) {
+      const looksSharable =
+        hasAudio ||
+        passageClean.length >= 160 ||
+        /\(\s*\d+\s*\)\s*_+|A\b[\s\S]{10,}\bH\b/.test(passageClean);
+      activeSharedPassage = looksSharable ? passageClean : '';
+      activeBankSignature = looksSharable ? bankSig : '';
+    } else if (activeSharedPassage) {
+      const isContinuationGap =
+        /\b(?:gap|blank|chỗ\s*trống)\s*\(?\d+\)?|\(\s*\d+\s*\)/i.test(nextQ.content) &&
+        /\(\s*\d+\s*\)/.test(activeSharedPassage);
+      const isSameEightBank = Boolean(bankSig && activeBankSignature && bankSig === activeBankSignature);
+      const prevQ = idx > 0 ? rawQuestions[idx - 1] : null;
+      const isShortContinuation =
+        nextQ.question_type === 'short_answer' &&
+        (prevQ?.question_type === 'short_answer' || AUDIO_BLOCK_LOCAL_RE.test(activeSharedPassage));
+      const isAudioContinuation =
+        AUDIO_BLOCK_LOCAL_RE.test(activeSharedPassage) &&
+        nextQ.question_type === 'mcq' &&
+        nextQ.options.length === 3 &&
+        !/^(?:NOTICE|SIGN|EMAIL|From:|SMS|LABEL|NOTE)/i.test(nextQ.content);
+
+      if (
+        hadExplicitBackRef ||
+        isContinuationGap ||
+        isSameEightBank ||
+        isShortContinuation ||
+        isAudioContinuation
+      ) {
+        passageClean = activeSharedPassage;
+        sharedPassageFixedCount += 1;
+      }
+    }
+
+    nextQ.passage = passageClean;
+    return nextQ;
+  });
+
+  const missingImageIndices: number[] = [];
+  const missingAudioIndices: number[] = [];
+  const missingOptionImageIndices: number[] = [];
+  const suspectAnswerIndices: number[] = [];
+
+  normalized.forEach((q, idx) => {
+    const globalIdx = offset + idx;
+    if (q.needs_image && !q.image_url?.trim()) {
+      missingImageIndices.push(globalIdx);
+    }
+    const audioInfo = extractAudioUrlFromPassageLocal(q.passage || '');
+    if (audioInfo.hasAudio && !audioInfo.hasUrl) {
+      missingAudioIndices.push(globalIdx);
+    }
+    if (
+      Array.isArray(q.option_image_prompts) &&
+      q.option_image_prompts.some((p) => Boolean(p?.trim())) &&
+      !q.option_images?.some((u) => Boolean(u?.trim()))
+    ) {
+      missingOptionImageIndices.push(globalIdx);
+    }
+    if (
+      q.question_type === 'short_answer' &&
+      (!q.short_answers ||
+        q.short_answers.length === 0 ||
+        (q.short_answers.length === 1 &&
+          q.short_answers[0] === '0' &&
+          !/\b0\b|zero|bằng\s*0/i.test(q.explanation || '')))
+    ) {
+      suspectAnswerIndices.push(globalIdx);
+    }
+  });
+
+  const repairs: string[] = [];
+  if (writingPromotedCount > 0) {
+    repairs.push(`Đã tự chuyển ${writingPromotedCount} câu có marker PET_WRITING sang dạng Writing`);
+  }
+  if (sharedPassageFixedCount > 0) {
+    repairs.push(`Đã tự gán lại "passage" dùng chung cho ${sharedPassageFixedCount} câu cùng cụm`);
+  }
+  if (shortArrayFixedCount > 0) {
+    repairs.push(`Đã chuẩn hóa mảng short_answers cho ${shortArrayFixedCount} câu điền từ`);
+  }
+
+  return {
+    questions: normalized,
+    report: {
+      importedCount: normalized.length,
+      repairs,
+      missingImageIndices,
+      missingAudioIndices,
+      missingOptionImageIndices,
+      suspectAnswerIndices,
+    },
+  };
+}
+
 export async function convertRawQuizWithAI(
   params: ConvertRawQuizPromptParams & {
     textContent?: string;
@@ -1722,6 +1938,7 @@ export async function convertRawQuizWithAI(
   },
 ): Promise<{
   questions: DraftQuestion[];
+  report: ConvertImportAuditReport;
   source: 'personal-key' | 'azure-server';
   model?: string;
 }> {
@@ -1729,7 +1946,10 @@ export async function convertRawQuizWithAI(
   const hasBinaryFiles = Boolean(params.files?.length);
   const provider: AiProviderMode =
     params.aiProvider || (hasBinaryFiles && personalKey ? 'gemini' : 'azure');
-  const convertPrompt = buildConvertRawQuizPrompt(params);
+  const convertPrompt = buildConvertRawQuizPrompt({
+    ...params,
+    textContent: undefined,
+  });
 
   if (provider === 'azure') {
     if (hasBinaryFiles) {
@@ -1752,8 +1972,10 @@ export async function convertRawQuizWithAI(
     });
 
     const parsed = parseQuestionsFromRawJson(res.text);
+    const { questions: repaired, report } = normalizeAndAuditConvertedQuestions(parsed);
     return {
-      questions: params.hasAnswers ? parsed : rebalanceMcqCorrectIndices(parsed),
+      questions: params.hasAnswers ? repaired : rebalanceMcqCorrectIndices(repaired),
+      report,
       source: 'azure-server',
       model: res.modelUsed,
     };
@@ -1777,8 +1999,10 @@ export async function convertRawQuizWithAI(
   });
 
   const parsed = parseQuestionsFromRawJson(text);
+  const { questions: repaired, report } = normalizeAndAuditConvertedQuestions(parsed);
   return {
-    questions: params.hasAnswers ? parsed : rebalanceMcqCorrectIndices(parsed),
+    questions: params.hasAnswers ? repaired : rebalanceMcqCorrectIndices(repaired),
+    report,
     source: 'personal-key',
     model,
   };

@@ -1136,6 +1136,9 @@ export const CreateQuizPage: React.FC = () => {
     setAzureModel,
     geminiModel,
     setGeminiModel,
+    convertInstruction,
+    setConvertInstruction,
+    convertImportReport,
     totalUploadedSize,
     binaryFiles,
     totalBinarySize,
@@ -1917,7 +1920,17 @@ export const CreateQuizPage: React.FC = () => {
           setConvertHasAnswers={setConvertHasAnswers}
           convertExplanationMode={convertExplanationMode}
           setConvertExplanationMode={setConvertExplanationMode}
+          convertInstruction={convertInstruction}
+          setConvertInstruction={setConvertInstruction}
+          convertImportReport={convertImportReport}
           convertPromptText={convertPromptText}
+          onJumpToQuestionIndex={(idx) => {
+            const target = questions[idx];
+            if (!target) return;
+            document
+              .getElementById(`question-editor-${target.tempId}`)
+              ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }}
           onOpenVideoGuide={() => setShowVideoGuide(true)}
         />
       )}

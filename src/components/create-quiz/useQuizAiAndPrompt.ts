@@ -21,6 +21,7 @@ import {
   getEnglishCertificateConfigs,
   getEnglishPartsTotal,
   getPersonalGeminiKey,
+  normalizeAndAuditConvertedQuestions,
   parseQuestionsFromRawJson,
   planQuizBatches,
   rebalanceMcqCorrectIndices,
@@ -28,6 +29,7 @@ import {
   resolveEnglishCertificateId,
   THPT_ENGLISH_PART_CONFIGS,
   type AiProviderMode,
+  type ConvertImportAuditReport,
   type DifficultyRatios,
   type EnglishPartKey,
   type EnglishPartsSelection,
@@ -169,6 +171,9 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
   );
   const [azureModel, setAzureModel] = useState<string>('gpt-5.4-nano');
   const [geminiModel, setGeminiModel] = useState<string>('auto');
+  const [convertInstruction, setConvertInstruction] = useState<string>('');
+  const [convertImportReport, setConvertImportReport] =
+    useState<ConvertImportAuditReport | null>(null);
 
   const totalUploadedSize = uploadedFiles.reduce((sum, f) => sum + f.size, 0);
   const binaryFiles = uploadedFiles.filter((f) => f.kind === 'binary' && f.base64);
@@ -427,13 +432,17 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
       }));
 
       if (isConvertAction) {
+        const questionOffset = questions.length;
         const { questions: converted, source, model } = await convertRawQuizWithAI({
           courseName: selectedCourse?.name || selectedCourseName,
           courseCode: selectedCourse?.code,
           courseCategory: selectedCourse?.category,
+          courseSchool: selectedCourse?.school ?? undefined,
+          gradeLevel: isThptCourse ? gradeLevel : null,
           language: quizLanguage,
           hasAnswers: convertHasAnswers,
           explanationMode: convertExplanationMode,
+          customInstruction: convertInstruction,
           attachedFileNames: binaryFiles.map((f) => f.name),
           hasAudioAttached: binaryFiles.some((f) => isAudioUploadedItem(f)),
           textContent: combinedTextContent,
@@ -443,8 +452,22 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
           geminiModel,
         });
 
+        const { questions: auditedConverted, report: auditedReport } =
+          normalizeAndAuditConvertedQuestions(converted, { questionOffset });
+
         pushDiscreteUndoCheckpoint();
-        setQuestions((prev) => [...prev, ...converted]);
+        const nextQuestions = [...questions, ...auditedConverted];
+        setQuestions(nextQuestions);
+        setConvertImportReport(auditedReport);
+        const detectedIssues = lintQuizDraftDetailed({
+          title,
+          courseId,
+          questions: nextQuestions,
+          visibility,
+        });
+        if (detectedIssues.length > 0) {
+          setLintIssues(detectedIssues);
+        }
         if (!title.trim()) {
           setTitle(
             topic.trim()
@@ -455,9 +478,9 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
         const sourceLabel =
           source === 'azure-server' ? 'Azure AI Server' : 'Gemini Key cá nhân';
         setAiStatus(
-          `Đã chuyển đổi xong ${converted.length} câu hỏi sang JSON chuẩn (${sourceLabel}${
+          `Đã chuyển đổi xong ${auditedConverted.length} câu hỏi sang JSON chuẩn (${sourceLabel}${
             model ? ` • ${model}` : ''
-          }). Hãy rà lại bên dưới trước khi lưu!`,
+          }). Hãy kiểm tra danh sách rà soát bên dưới trước khi lưu!`,
         );
         return;
       }
@@ -467,7 +490,7 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
           courseName: selectedCourseName,
           courseCode: selectedCourse?.code,
           courseCategory: selectedCourse?.category,
-          courseSchool: selectedCourse?.school,
+          courseSchool: selectedCourse?.school ?? undefined,
           topic: topic.trim() || title.trim(),
           quizFormat: isEnglishCourse ? 'mcq_only' : quizFormat,
           mcqCount: isEnglishCourse ? undefined : mcqPartCount,
@@ -551,9 +574,13 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
     courseName: selectedCourse?.name,
     courseCode: selectedCourse?.code,
     courseCategory: selectedCourse?.category,
+    courseSchool: selectedCourse?.school,
+    gradeLevel: isThptCourse ? gradeLevel : null,
     language: quizLanguage,
     hasAnswers: convertHasAnswers,
     explanationMode: convertExplanationMode,
+    customInstruction: convertInstruction,
+    textContent: combinedTextContent,
     attachedFileNames: binaryFiles.map((f) => f.name),
     hasAudioAttached: binaryFiles.some((f) => isAudioUploadedItem(f)),
   });
@@ -602,19 +629,23 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
           throw parseErr;
         }
       }
-      const balancedParsed = rebalanceMcqCorrectIndices(parsed);
+      const { questions: repairedParsed, report: auditedReport } =
+        normalizeAndAuditConvertedQuestions(parsed, { questionOffset: questions.length });
+      const balancedParsed =
+        promptMode === 'convert' && convertHasAnswers
+          ? repairedParsed
+          : rebalanceMcqCorrectIndices(repairedParsed);
       pushDiscreteUndoCheckpoint();
       const nextQuestions = [...questions, ...balancedParsed];
       setQuestions(nextQuestions);
+      setConvertImportReport(auditedReport);
       const detectedIssues = lintQuizDraftDetailed({
         title,
         courseId,
         questions: nextQuestions,
         visibility,
       });
-      const missingImgCount = balancedParsed.filter(
-        (q) => q.needs_image && !q.image_url?.trim(),
-      ).length;
+      const missingImgCount = auditedReport.missingImageIndices.length;
       if (detectedIssues.length > 0) {
         setLintIssues(detectedIssues);
         setInspectIssuesMode(true);
@@ -624,7 +655,7 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
       if (!overrideRaw) setRawJsonInput('');
       setAiStatus(
         missingImgCount > 0
-          ? `Đã nhập thành công ${balancedParsed.length} câu hỏi từ JSON! Có ${missingImgCount} câu cần bổ sung hình ảnh từ đề gốc — bấm từng câu trong bảng cảnh báo bên dưới để nhảy tới dán Ctrl+V.`
+          ? `Đã nhập thành công ${balancedParsed.length} câu hỏi từ JSON! Có ${missingImgCount} câu cần bổ sung hình ảnh từ đề gốc — bấm từng câu trong báo cáo bên dưới để nhảy tới dán Ctrl+V.`
           : `Đã nhập thành công ${balancedParsed.length} câu hỏi từ JSON!`,
       );
     } catch (err) {
@@ -654,6 +685,9 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
     setAzureModel,
     geminiModel,
     setGeminiModel,
+    convertInstruction,
+    setConvertInstruction,
+    convertImportReport,
     totalUploadedSize,
     binaryFiles,
     totalBinarySize,

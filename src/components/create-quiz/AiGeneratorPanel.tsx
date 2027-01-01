@@ -36,6 +36,7 @@ import {
   THPT_ENGLISH_PART_CONFIGS,
   THPT_STANDARD_PRESETS,
   type AiProviderMode,
+  type ConvertImportAuditReport,
   type DifficultyRatios,
   type EnglishPartKey,
   type EnglishPartsSelection,
@@ -149,7 +150,11 @@ interface AiGeneratorPanelProps {
   setConvertHasAnswers?: (val: boolean) => void;
   convertExplanationMode?: 'generate' | 'keep_existing';
   setConvertExplanationMode?: (val: 'generate' | 'keep_existing') => void;
+  convertInstruction?: string;
+  setConvertInstruction?: (val: string) => void;
+  convertImportReport?: ConvertImportAuditReport | null;
   convertPromptText?: string;
+  onJumpToQuestionIndex?: (idx: number) => void;
   onOpenVideoGuide?: () => void;
   onOpenSmartPaste?: () => void;
   onOpenImportFromQuiz?: () => void;
@@ -242,7 +247,11 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
   setConvertHasAnswers,
   convertExplanationMode = 'generate',
   setConvertExplanationMode,
+  convertInstruction = '',
+  setConvertInstruction,
+  convertImportReport = null,
   convertPromptText = '',
+  onJumpToQuestionIndex,
   onOpenVideoGuide,
   onOpenSmartPaste,
   onOpenImportFromQuiz,
@@ -470,6 +479,81 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                   </div>
                 </div>
               </div>
+
+              {setConvertInstruction && (
+                <div className="space-y-2 rounded-xl border border-indigo-200/90 bg-white p-3.5 dark:border-indigo-900/60 dark:bg-slate-900">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-extrabold text-indigo-900 dark:text-indigo-200">
+                      🎯 Chỉ thị trích xuất của người ra đề (Ưu tiên cao nhất)
+                    </label>
+                    {convertInstruction.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => setConvertInstruction('')}
+                        className="text-[11px] font-semibold text-slate-400 hover:text-rose-600"
+                      >
+                        Xóa chỉ thị
+                      </button>
+                    )}
+                  </div>
+                  <textarea
+                    rows={2}
+                    value={convertInstruction}
+                    onChange={(e) => setConvertInstruction(e.target.value)}
+                    placeholder="Ví dụ: Chỉ lấy Test 2 phần Listening (Part 1–4), bỏ qua Reading/Writing; đáp án và transcript ở cuối file..."
+                    className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      Gợi ý nhanh:
+                    </span>
+                    {[
+                      'Chỉ lấy phần Reading',
+                      'Chỉ lấy phần Listening',
+                      'Chỉ lấy phần Writing',
+                      'Đối chiếu đáp án cuối file',
+                    ].map((chip) => {
+                      const active = convertInstruction
+                        .toLowerCase()
+                        .includes(chip.toLowerCase());
+                      return (
+                        <button
+                          key={chip}
+                          type="button"
+                          onClick={() => {
+                            if (active) return;
+                            const cur = convertInstruction.trim();
+                            setConvertInstruction(cur ? `${cur}; ${chip}` : chip);
+                          }}
+                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                            active
+                              ? 'border-indigo-400 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200'
+                              : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-indigo-300 hover:bg-indigo-50/60 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300'
+                          }`}
+                        >
+                          + {chip}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'prompt' && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-3.5 py-2.5 text-xs dark:border-emerald-900/50 dark:bg-emerald-950/25">
+                  <span className="font-medium text-emerald-900 dark:text-emerald-200">
+                    Muốn AI xử lý trực tiếp ngay trong app (không cần copy sang tab ngoài)?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('ai')}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 px-3.5 py-1.5 text-xs font-extrabold text-white shadow-xs hover:opacity-95"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    ✨ Chuyển ngay bằng AI trong app
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <>
@@ -1915,9 +1999,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                         ? `Đang phân tích & chuyển đổi đề... (${elapsedSeconds}s)`
                         : `Đang phân tích tài liệu & soạn đề... (${elapsedSeconds}s)`
                     : isConvertMode
-                      ? aiProvider === 'azure'
-                        ? 'Chuyển đổi đề có sẵn bằng Azure AI'
-                        : 'Chuyển đổi đề có sẵn bằng Gemini AI'
+                      ? '✨ Tự động chuyển sang JSON chuẩn'
                       : aiProvider === 'azure' && aiBatchCount > 1
                         ? `Tạo ${totalRequestedQuestions} câu bằng Azure AI (chia ${aiBatchCount} lượt)`
                         : totalRequestedQuestions > 25
@@ -2114,6 +2196,105 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
           )}
         </div>
       )}
+
+      {convertImportReport &&
+        (convertImportReport.repairs.length > 0 ||
+          convertImportReport.missingImageIndices.length > 0 ||
+          convertImportReport.missingAudioIndices.length > 0 ||
+          convertImportReport.missingOptionImageIndices.length > 0 ||
+          convertImportReport.suspectAnswerIndices.length > 0) && (
+          <div className="mt-4 space-y-2.5 rounded-2xl border border-amber-200/90 bg-amber-50/60 p-4 text-xs dark:border-amber-900/60 dark:bg-amber-950/25">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-extrabold text-slate-900 dark:text-white">
+                🛠️ Auto-Repair &amp; Nhắc bổ sung sau chuyển đổi ({convertImportReport.importedCount} câu)
+              </span>
+            </div>
+
+            {convertImportReport.repairs.length > 0 && (
+              <ul className="space-y-1 text-emerald-800 dark:text-emerald-300">
+                {convertImportReport.repairs.map((msg, rIdx) => (
+                  <li key={rIdx} className="font-semibold">
+                    ✓ {msg}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="flex flex-col gap-2">
+              {convertImportReport.missingImageIndices.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-bold text-amber-800 dark:text-amber-300">
+                    📷 Thiếu hình minh họa ({convertImportReport.missingImageIndices.length}):
+                  </span>
+                  {convertImportReport.missingImageIndices.map((idx) => (
+                    <button
+                      key={`img-${idx}`}
+                      type="button"
+                      onClick={() => onJumpToQuestionIndex?.(idx)}
+                      className="rounded-lg border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-bold text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-200"
+                    >
+                      Câu {idx + 1}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {convertImportReport.missingAudioIndices.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-bold text-teal-800 dark:text-teal-300">
+                    🎧 Chưa gắn link Audio ({convertImportReport.missingAudioIndices.length}):
+                  </span>
+                  {convertImportReport.missingAudioIndices.map((idx) => (
+                    <button
+                      key={`aud-${idx}`}
+                      type="button"
+                      onClick={() => onJumpToQuestionIndex?.(idx)}
+                      className="rounded-lg border border-teal-300 bg-white px-2 py-0.5 text-[11px] font-bold text-teal-900 hover:bg-teal-100 dark:border-teal-700 dark:bg-slate-900 dark:text-teal-200"
+                    >
+                      Câu {idx + 1}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {convertImportReport.missingOptionImageIndices.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-bold text-fuchsia-800 dark:text-fuchsia-300">
+                    🎨 Chưa vẽ tranh A/B/C ({convertImportReport.missingOptionImageIndices.length}):
+                  </span>
+                  {convertImportReport.missingOptionImageIndices.map((idx) => (
+                    <button
+                      key={`optimg-${idx}`}
+                      type="button"
+                      onClick={() => onJumpToQuestionIndex?.(idx)}
+                      className="rounded-lg border border-fuchsia-300 bg-white px-2 py-0.5 text-[11px] font-bold text-fuchsia-900 hover:bg-fuchsia-100 dark:border-fuchsia-700 dark:bg-slate-900 dark:text-fuchsia-200"
+                    >
+                      Câu {idx + 1}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {convertImportReport.suspectAnswerIndices.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-bold text-rose-700 dark:text-rose-300">
+                    ⚠️ Cần kiểm tra đáp án ({convertImportReport.suspectAnswerIndices.length}):
+                  </span>
+                  {convertImportReport.suspectAnswerIndices.map((idx) => (
+                    <button
+                      key={`ans-${idx}`}
+                      type="button"
+                      onClick={() => onJumpToQuestionIndex?.(idx)}
+                      className="rounded-lg border border-rose-300 bg-white px-2 py-0.5 text-[11px] font-bold text-rose-900 hover:bg-rose-100 dark:border-rose-700 dark:bg-slate-900 dark:text-rose-200"
+                    >
+                      Câu {idx + 1}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
       {activeTab === 'manual' && (
         <p className="text-xs text-slate-500 dark:text-slate-400">

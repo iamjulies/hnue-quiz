@@ -2,7 +2,7 @@ import {
   getTrueFalseSubLabel,
   isEducationPsychCourseContext,
 } from '../scoring';
-import type { QuizFormat, QuizLanguage } from '../../types/database';
+import type { GradeLevel, QuizFormat, QuizLanguage } from '../../types/database';
 import {
   buildDifficultyPromptLine,
   detectPromptProfile,
@@ -13,6 +13,7 @@ import {
   isStatisticsCourseContext,
   isThptPromptContext,
   resolveDifficultyDistribution,
+  resolveEnglishCertificateId,
   sanitizeEnglishParts,
   type EnglishFocus,
   type EnglishPartsSelection,
@@ -1088,11 +1089,102 @@ export interface ConvertRawQuizPromptParams {
   courseName?: string;
   courseCode?: string;
   courseCategory?: string;
+  courseSchool?: string | null;
+  gradeLevel?: GradeLevel | null;
   language?: QuizLanguage;
   hasAnswers: boolean;
   explanationMode: 'generate' | 'keep_existing';
+  customInstruction?: string;
+  textContent?: string;
   attachedFileNames?: string[];
   hasAudioAttached?: boolean;
+}
+
+function getConvertFewShotExample(opts: {
+  isEnglishContext: boolean;
+  certId: 'pet' | 'toeic' | 'vstep' | 'ielts' | 'grammar' | null;
+  isThpt: boolean;
+  profile: PromptProfile;
+}): { trackLabel: string; trackRules: string[]; sampleJson: string } {
+  if (opts.isEnglishContext) {
+    if (opts.certId === 'pet') {
+      return {
+        trackLabel: 'Eng Quiz • Cambridge B1 Preliminary (PET)',
+        trackRules: [
+          '- ĐÚNG BỘ KHUNG CAMBRIDGE B1 PET:',
+          '  • Reading Part 1: 3 lựa chọn A–C (`mcq`), mỗi câu gắn biển báo/email/SMS/label vào `"passage"` riêng.',
+          '  • Reading Part 2: 8 lựa chọn `["A","B","C","D","E","F","G","H"]` (`mcq`), 5 câu dùng CHUNG `"passage"` chứa 8 mô tả A–H.',
+          '  • Reading Part 3 & Part 5: 4 lựa chọn (`mcq`), dùng chung `"passage"`.',
+          '  • Reading Part 4 (Gapped Text): 8 câu/mệnh đề A–H trong `"options"`, dùng chung `"passage"` có chỗ trống `(16)`..`(20)`.',
+          '  • Reading Part 6 (Open Cloze): `"question_type": "short_answer"`, `"options": []`, `"short_answers": ["<1 từ>"]`.',
+          '  • Writing Part 1 / Part 2: `"question_type": "writing"`, `"options": []`, bắt đầu `"passage"` bằng `<!--PET_WRITING:{"part":"part1_email"}-->` hoặc `<!--PET_WRITING:{"part":"part2_choice"}-->`.',
+          '  • Listening Part 1–4: block ```` ```audio ... ``` ```` đặt vào `"passage"` (Part 1 & Part 2/4 dùng 3 options A–C; Part 3 dùng `short_answer` kèm đơn vị ngoài chỗ trống `_______`).',
+        ],
+        sampleJson: `[
+  {"question_type":"mcq","passage":"NOTICE:\\nCity Pool closes at 6 p.m. on Fridays instead of 9 p.m.","content":"What does the notice say about Friday evenings?","options":["The pool shuts earlier than usual.","Swimmers can stay until 9 p.m.","Only club members may enter after 6 p.m."],"explanation":"Thông báo ghi hồ bơi đóng cửa lúc 6 giờ tối thứ Sáu thay vì 9 giờ tối.","correct_index":0,"difficulty":"easy"},
+  {"question_type":"short_answer","passage":"\`\`\`audio\\nurl: \\ntitle: Part 3 — Museum Visit\\nmaxPlays: 1\\ntranscript: |\\n  Narrator: You will hear a guide talking about a museum visit. [pause 12s]\\n  Woman: Tickets cost 12 pounds each.\\n\`\`\`","content":"Museum Visit\\nLocation: City Centre\\nTicket price: £ _______","options":[],"explanation":"Hướng dẫn viên thông báo giá vé là 12 bảng.","short_answers":["12"],"correct_index":0,"difficulty":"easy"},
+  {"question_type":"writing","passage":"<!--PET_WRITING:{"part":"part1_email"}-->\\nFrom: Alex\\nSubject: Weekend trip\\nHi! Can we go on Saturday?\\n\\nNotes:\\n1. Agree!\\n2. Suggest what to bring","content":"Write an email to Alex using all the notes (about 100 words).","options":[],"explanation":"Hi Alex, Yes, Saturday works great for me! ...","correct_index":0,"difficulty":"medium"}
+]`,
+      };
+    }
+
+    if (opts.certId === 'toeic') {
+      return {
+        trackLabel: 'Eng Quiz • TOEIC Listening & Reading',
+        trackRules: [
+          '- ĐÚNG BỘ KHUNG TOEIC:',
+          '  • Listening Part 1–4: xuất ```` ```audio ... ``` ```` vào `"passage"` (3 hoặc 4 lựa chọn tùy Part, giữ nguyên 100% nội dung gốc).',
+          '  • Reading Part 5: câu đơn `"passage": ""`, 4 lựa chọn A–D.',
+          '  • Reading Part 6 & Part 7: giữ nguyên toàn bộ đoạn email/thông báo/bài báo dùng chung vào `"passage"` giống hệt nhau cho các câu trong bài.',
+        ],
+        sampleJson: `[
+  {"question_type":"mcq","passage":"","content":"All budget reports must be submitted _____ Friday afternoon.","options":["by","until","among","since"],"explanation":"Giới từ 'by + mốc thời gian' mang nghĩa trước/muộn nhất vào chiều thứ Sáu.","correct_index":0,"difficulty":"easy"}
+]`,
+      };
+    }
+
+    return {
+      trackLabel: `Eng Quiz • ${(opts.certId || 'ENGLISH').toUpperCase()}`,
+      trackRules: [
+        '- GIỮ NGUYÊN 100% VĂN BẢN TIẾNG ANH ở "passage", "content", "options"; các câu dùng chung bài đọc hoặc đoạn audio phải giữ `"passage"` giống hệt nhau.',
+      ],
+      sampleJson: `[
+  {"question_type":"mcq","passage":"Reading text here...","content":"What is the main purpose of the passage?","options":["To explain a new policy","To advertise an event","To compare two studies","To criticize a decision"],"explanation":"Đoạn văn tập trung giải thích chính sách mới được áp dụng.","correct_index":0,"difficulty":"medium"}
+]`,
+    };
+  }
+
+  if (opts.isThpt) {
+    return {
+      trackLabel: 'THPT Quốc Gia (GDPT 2018 • 3 Phần)',
+      trackRules: [
+        '- CHUẨN ĐỀ THPTQG GDPT 2018 (3 PHẦN):',
+        '  • Phần I ("mcq"): 4 phương án A–D, mỗi câu chỉ có 1 đáp án đúng (`"correct_index": 0..3`).',
+        '  • Phần II ("true_false"): giữ phần dẫn chung vào `"content"` và tách ĐÚNG 4 mệnh đề a, b, c, d vào `"options"`, điền `"tf_answers": [bool, bool, bool, bool]`.',
+        '  • Phần III ("short_answer"): đáp số gọn tối đa 4 ký tự, thống nhất dấu phẩy thập phân kiểu VN (VD `"1,25"` hoặc `"-3,5"`).',
+      ],
+      sampleJson: `[
+  {"question_type":"mcq","passage":"","content":"Cho hàm số $y = x^3 - 3x + 1$. Điểm cực đại của hàm số là","options":["$x = -1$","$x = 1$","$x = 0$","$x = 3$"],"explanation":"Ta có $y' = 3x^2 - 3 = 0 \\\\Leftrightarrow x = \\\\pm 1$. Qua $x = -1$, $y'$ đổi dấu từ $+$ sang $-$.","correct_index":0,"difficulty":"easy","needs_image":false,"image_hint":""},
+  {"question_type":"true_false","passage":"","content":"Xét các phát biểu sau về phản ứng hóa học:","options":["Tốc độ phản ứng tăng khi tăng nhiệt độ.","Chất xúc tác làm thay đổi hằng số cân bằng $K_c$.","Nghiền nhỏ chất rắn làm tăng diện tích tiếp xúc.","Phản ứng thu nhiệt có $\\\\Delta_r H > 0$."],"explanation":"a) Đúng.\\nb) Sai vì xúc tác không làm chuyển dịch cân bằng.\\nc) Đúng.\\nd) Đúng.","tf_answers":[true,false,true,true],"correct_index":0,"difficulty":"medium"},
+  {"question_type":"short_answer","passage":"","content":"Tính giá trị nhỏ nhất của biểu thức...","options":[],"explanation":"Đặt ẩn phụ suy ra $\\\\min P = 2,5$.","short_answers":["2,5"],"correct_index":0,"difficulty":"hard"}
+]`,
+    };
+  }
+
+  const isChem = opts.profile === 'chemistry';
+  return {
+    trackLabel: 'HNUE Quiz (Đại học)',
+    trackRules: [
+      '- CHUẨN HỌC PHẦN ĐẠI HỌC: Hỗ trợ đủ 5 dạng (`mcq`, `multi_select`, `true_false` 4–10 ý, `short_answer`, `dropdown_match`), giữ nguyên dữ kiện chung vào `"passage"` giống hệt nhau.',
+    ],
+    sampleJson: isChem
+      ? `[
+  {"question_type":"mcq","passage":"","content":"Cấu hình electron nào đúng với ion $\\\\ce{Fe^3+}$ ($Z=26$)?","options":["$\\\\ce{[Ar] 3d^5}$","$\\\\ce{[Ar] 3d^3 4s^2}$","$\\\\ce{[Ar] 3d^6}$","$\\\\ce{[Ar] 3d^4 4s^1}$"],"explanation":"Nguyên tử Fe ($[Ar]3d^64s^2$) nhường 2e ở 4s và 1e ở 3d tạo $\\\\ce{[Ar] 3d^5}$.","correct_index":0,"difficulty":"medium"}
+]`
+      : `[
+  {"question_type":"mcq","passage":"","content":"Nội dung câu hỏi chuẩn học phần (LaTeX dùng dấu gạch chéo kép \\\\)","options":["Phương án 1","Phương án 2","Phương án 3","Phương án 4"],"explanation":"Giải thích ngắn gọn bản chất phương án đúng và vì sao phương án nhiễu sai.","correct_index":0,"difficulty":"medium","needs_image":false,"image_hint":""}
+]`,
+  };
 }
 
 export function buildConvertRawQuizPrompt(params: ConvertRawQuizPromptParams): string {
@@ -1106,6 +1198,18 @@ export function buildConvertRawQuizPrompt(params: ConvertRawQuizPromptParams): s
     profile === 'english' ||
     language === 'en' ||
     /^(?:ENG|PET|TOEIC|VSTEP|IELTS)/i.test((params.courseCode || '').trim());
+  const isThptContext =
+    !isEnglishContext &&
+    isThptPromptContext({
+      courseSchool: params.courseSchool,
+      courseCode: params.courseCode,
+    });
+  const certId = isEnglishContext
+    ? resolveEnglishCertificateId({
+        courseCode: params.courseCode,
+        courseName: params.courseName,
+      })
+    : null;
   const isMatrixCourse = isMatrixCourseContext({
     courseName: params.courseName,
     courseCode: params.courseCode,
@@ -1114,6 +1218,26 @@ export function buildConvertRawQuizPrompt(params: ConvertRawQuizPromptParams): s
     courseName: params.courseName,
     courseCode: params.courseCode,
   });
+
+  const fewShotSpec = getConvertFewShotExample({
+    isEnglishContext,
+    certId,
+    isThpt: isThptContext,
+    profile,
+  });
+
+  const customDirective = params.customInstruction?.trim();
+  const priorityBlock = customDirective
+    ? [
+        '⚠️ CHỈ THỊ TRÍCH XUẤT ƯU TIÊN CAO NHẤT TỪ NGƯỜI RA ĐỀ (PHẢI TUÂN THỦ TUYỆT ĐỐI TRƯỚC MỌI QUY TẮC KHÁC):',
+        `- "${customDirective}"`,
+        '- Chỉ trích xuất ĐÚNG Test / Part / phạm vi được chỉ định trong chỉ thị trên và bỏ qua phần ngoài phạm vi.',
+        '- TRONG PHẠM VI ĐƯỢC CHỌN: BẮT BUỘC xuất ĐỦ 100% TỪNG CÂU HỎI từ đầu đến cuối; TUYỆT ĐỐI KHÔNG tóm tắt, KHÔNG gộp câu, KHÔNG cắt bớt câu bằng dấu "..." hay lời hẹn.',
+      ]
+    : [
+        '⚠️ NGUYÊN TẮC BAO QUÁT TOÀN ĐỀ:',
+        '- Đếm và chuyển đổi ĐỦ 100% từng câu hỏi trong tài liệu gốc theo đúng thứ tự; TUYỆT ĐỐI KHÔNG tóm tắt, KHÔNG bỏ sót và KHÔNG dùng "..." để rút gọn danh sách câu hỏi.',
+      ];
 
   const subjectHints: string[] = [];
   if (profile === 'chemistry') {
@@ -1140,7 +1264,7 @@ export function buildConvertRawQuizPrompt(params: ConvertRawQuizPromptParams): s
       '    - Part 2 (Tự chọn Article / Story): Đặt <!--PET_WRITING:{"part":"part2_choice"}--> ở đầu "passage" và giữ cả 2 đề Article + Story (có nguyên văn opening sentence) để thí sinh tự chọn viết 1 trong 2 (nếu đề gốc chỉ có 1 bài lẻ thì dùng "part2_article" hoặc "part2_story").',
       '    - Nếu đề chưa có bài mẫu và đang bật sinh giải thích, viết 1 bài mẫu B1 (~100 từ) vào "explanation".',
       '  • PET LISTENING (4 Part — từ transcript văn bản HOẶC nghe trực tiếp file Audio đính kèm):',
-      '    - Xuất block markdown ```audio\\nurl: \\ntitle: ...\\nmaxPlays: 2\\ntranscript: |\\n  Narrator: ...\\n  Man: ...\\n  Woman: ...\\n``` vào "passage" GIỐNG HỆT NHAU cho các câu dùng chung 1 đoạn băng/Part (hoặc từng câu nếu file nghe tách lẻ từng câu).',
+      '    - Xuất block markdown ```audio\\nurl: \\ntitle: ...\\nmaxPlays: 1\\ntranscript: |\\n  Narrator: ...\\n  Man: ...\\n  Woman: ...\\n``` vào "passage" GIỐNG HỆT NHAU cho các câu dùng chung 1 đoạn băng/Part (hoặc từng câu nếu file nghe tách lẻ từng câu).',
       '    - KHI NGHE FILE AUDIO ĐÍNH KÈM: Bắt buộc nghe hết file, chép nguyên văn lời thoại vào `transcript` kèm nhãn người nói (`Narrator:`, `Man:`, `Woman:`, `Speaker A:`, `Speaker B:`), câu dẫn ngữ cảnh và `[pause Xs]` nếu có; đồng thời giữ nguyên hoặc trích đúng câu hỏi/phương án tương ứng vào từng object câu.',
       '    - Listening Part 1 (Chọn tranh A–C): "question_type": "mcq" 3 lựa chọn; nếu câu dựa trên tranh minh họa trong đề mà chưa có ảnh tách rời, bắt buộc thêm `"needs_image": true`, `"image_hint": "Mô tả 3 tranh A/B/C"` và `"option_image_prompts": ["English line-art description for A", "for B", "for C"]` (hoặc vẽ SVG line-art trong "options" nếu là đồng hồ/lịch/thời tiết/vé đơn giản).',
       '    - Listening Part 2 & Part 4: "question_type": "mcq" 3 lựa chọn A–C.',
@@ -1159,44 +1283,45 @@ export function buildConvertRawQuizPrompt(params: ConvertRawQuizPromptParams): s
         ]
       : [];
 
+  const embeddedRawText = params.textContent?.trim();
+
   const lines = [
-    `VAI TRÒ: Bạn là Chuyên gia số hóa đề thi cho hệ thống HNUE Quiz (Học phần: ${courseLabel}${params.courseCode ? ` — ${params.courseCode}` : ''}, Ngôn ngữ: ${language === 'en' ? 'Tiếng Anh học thuật (EN)' : 'Tiếng Việt (VI)'}).`,
-    'NHIỆM VỤ: Chuyển đổi TOÀN BỘ 100% câu hỏi từ đề gốc tôi dán ở cuối thành MỘT mảng JSON hợp lệ duy nhất ([ ... ]).',
+    `VAI TRÒ: Bạn là Chuyên gia số hóa đề thi cho hệ thống ${fewShotSpec.trackLabel} (Học phần/Môn: ${courseLabel}${params.courseCode ? ` — ${params.courseCode}` : ''}, Ngôn ngữ: ${language === 'en' ? 'Tiếng Anh học thuật (EN)' : 'Tiếng Việt (VI)'}).`,
+    'NHIỆM VỤ: Chuyển đổi chính xác 100% câu hỏi thuộc đúng phạm vi yêu cầu từ tài liệu gốc thành MỘT mảng JSON hợp lệ duy nhất ([ ... ]).',
+    '',
+    ...priorityBlock,
+    '',
+    ...fewShotSpec.trackRules,
     '',
     'NGUYÊN TẮC BẮT BUỘC:',
     '- TUYỆT ĐỐI KHÔNG chào hỏi, KHÔNG bình luận, KHÔNG giải thích ngoài JSON; chỉ trả về duy nhất 1 JSON array hợp lệ (có thể bọc trong ```json ... ```).',
-    '- ĐỐI CHIẾU 1-1 TỔNG SỐ CÂU: Đếm và chuyển đổi ĐỦ 100% câu hỏi từ đầu đến cuối đề gốc theo đúng thứ tự; TUYỆT ĐỐI KHÔNG bỏ sót câu, KHÔNG gộp câu, KHÔNG cắt bớt và KHÔNG tự bịa thêm câu hỏi mới ngoài đề gốc.',
-    '- GIỮ NGUYÊN 100% NGUYÊN VĂN ĐỀ GỐC: Bảo toàn chính xác câu dẫn, số liệu, đơn vị, điều kiện và từng phương án từ đề gốc (chỉ chuẩn hóa công thức Toán sang `$...$` / `$$...$$` và công thức/phương trình Hóa học sang `$\\ce{...}$`; nếu nhiều câu dùng chung đoạn văn/ngữ liệu, đặt nguyên văn vào trường "passage" giống hệt nhau cho các câu trong nhóm).',
-    '- LÀM SẠCH TIỀN TỐ THỪA: Tự động lược bỏ các tiền tố đánh số ở đầu khi đưa vào JSON như "Câu 1.", "Câu 1:", "Bài 1:", "Question 1.", và lược bỏ "A.", "B.", "C.", "D.", "a)", "b)", "c)", "d)" ở đầu các phần tử trong "options".',
-    '- ĐÚNG/SAI TÁCH CHUẨN VÀO "options": Với câu Đúng/Sai ("question_type": "true_false"), BẮT BUỘC giữ phần dẫn chung ở "content" và tách riêng 4 ý a, b, c, d (hoặc K ý a–j nếu đề có > 4 ý) vào mảng "options" — TUYỆT ĐỐI KHÔNG nhét chung các ý a), b), c), d) vào trong "content".',
-    '- QUY TẮC HÌNH ẢNH BẮT BUỘC ("needs_image" & "image_hint"): Nếu câu hỏi trong file/ảnh/tài liệu gốc có kèm hình minh họa, đồ thị hàm số, hình học, mạch điện, sơ đồ thí nghiệm, biểu đồ, bản đồ... (trừ bảng số liệu thuần có thể chuyển sang Bảng Markdown): TUYỆT ĐỐI KHÔNG tự bịa mô tả chữ thay thế hình và KHÔNG bỏ qua câu đó — bắt buộc xuất thêm `"needs_image": true` và `"image_hint": "Mô tả vị trí/nội dung hình cần chèn (VD: Đồ thị hàm số y=f(x) ở Câu 12)"` trong object JSON của câu đó.',
+    '- GIỮ NGUYÊN 100% NGUYÊN VĂN ĐỀ GỐC: Bảo toàn chính xác câu dẫn, số liệu, đơn vị, điều kiện và từng phương án từ đề gốc (chuẩn hóa công thức Toán sang `$...$` / `$$...$$` và Hóa học sang `$\\ce{...}$`). Với cụm câu dùng chung đoạn văn / audio, BẮT BUỘC sao chép nguyên văn cùng 1 `"passage"` giống hệt nhau cho mọi câu trong cụm (KHÔNG ghi `"Same as above"` hay `"Như trên"`).',
+    '- LÀM SẠCH TIỀN TỐ THỪA: Lược bỏ tiền tố đánh số ở đầu khi đưa vào JSON như "Câu 1.", "Question 1.", và lược bỏ "A.", "B.", "C.", "D.", "a)", "b)", "c)", "d)" ở đầu các phần tử trong `"options"`.',
+    '- ĐÚNG/SAI TÁCH CHUẨN VÀO "options": Với `"question_type": "true_false"`, giữ phần dẫn chung ở `"content"` và tách riêng 4 ý a, b, c, d (hoặc K ý a..j) vào mảng `"options"`.',
+    '- ĐÁNH DẤU RÕ CHỖ THIẾU HÌNH ẢNH / AUDIO / ĐÁP ÁN:',
+    '  • Thiếu hình gốc (đồ thị, hình học, mạch điện, tranh PET Part 1...): bắt buộc thêm `"needs_image": true` và `"image_hint": "Mô tả chi tiết hình từ đề gốc ở Câu X"` (TUYỆT ĐỐI KHÔNG tự bịa mô tả chữ thay thế hình rồi bỏ qua).',
+    '  • Thiếu file Audio URL: giữ `"url: "` rỗng trong block ```` ```audio ... ``` ```` để tác giả tạo TTS hoặc chọn từ Kho R2.',
     params.hasAnswers
-      ? '- TRẠNG THÁI ĐÁP ÁN (ĐÃ CÓ SẴN — KIỂM TRA KỸ CHỈ SỐ 0-BASED): Đối chiếu chính xác đáp án đã đánh dấu trong đề gốc (*, in đậm, gạch chân, hoặc bảng đáp án cuối đề) và quy đổi CẨN THẬN sang chỉ số 0-based (`A=0, B=1, C=2, D=3`, nếu có E/F thì `E=4, F=5`) để điền đúng "correct_index" / "correct_indices" / "tf_answers" / "short_answers" / "match_items[].answer". KHÔNG tự ý sửa đáp án gốc.'
-      : '- TRẠNG THÁI ĐÁP ÁN (CHƯA CÓ ĐÁP ÁN — KIỂM TRA KỸ CHỈ SỐ 0-BASED): Đề gốc chưa kèm đáp án. Hãy tự giải cẩn thận từng câu và kiểm tra kỹ chỉ số 0-based (`A=0, B=1, C=2, D=3`) trước khi chốt "correct_index" / "correct_indices" / "tf_answers" / "short_answers" / "match_items[].answer".',
+      ? '- TRẠNG THÁI ĐÁP ÁN (ĐÃ CÓ SẴN — CHỈ SỐ 0-BASED): Đối chiếu chính xác đáp án đánh dấu trong đề gốc hoặc bảng đáp án cuối file và quy đổi sang chỉ số 0-based (`A=0, B=1, C=2, D=3...`, `E=4..H=7`) cho `"correct_index"` / `"correct_indices"` / `"tf_answers"` / `"short_answers"` / `"match_items[].answer"`. KHÔNG tự ý sửa đáp án gốc.'
+      : '- TRẠNG THÁI ĐÁP ÁN (CHƯA CÓ ĐÁP ÁN — CHỈ SỐ 0-BASED): Tự giải cẩn thận từng câu và kiểm tra kỹ chỉ số 0-based (`A=0, B=1, C=2, D=3...`) trước khi chốt đáp án.',
     params.explanationMode === 'generate'
-      ? `- GIẢI THÍCH ("explanation"): Tự viết giải thích ngắn gọn, rõ ý bằng ${language === 'en' ? 'Tiếng Anh học thuật' : 'Tiếng Việt'} (viết "explanation" trước khi chốt đáp án để đảm bảo khớp 100%; nếu đề gốc đã có lời giải thì giữ và tinh gọn lại).`
-      : '- GIẢI THÍCH ("explanation"): CHỈ giữ lại lời giải thích đã có sẵn trong đề gốc; nếu câu nào không có lời giải thì để "explanation": "".',
-    '- CẤM GẮN CHỮ CÁI ĐÁP ÁN TRONG "explanation" (với "mcq" và "multi_select"): TUYỆT ĐỐI CẤM nhắc chữ cái vị trí (A, B, C, D, phương án A/B/C/D, đáp án C/D, câu A/B) trong "explanation", vì hệ thống sẽ đảo ngẫu nhiên thứ tự phương án khi thi. Bắt buộc giải thích trực tiếp bằng nội dung/thuật ngữ cốt lõi của phương án đúng và chỉ rõ vì sao nội dung nhiễu sai (CHỈ giữ ký hiệu a)–d) cho dạng "true_false" và (1)–(k) cho các nhận định cố định nằm trong đề bài "content").',
+      ? `- GIẢI THÍCH ("explanation"): Tự viết giải thích ngắn gọn, rõ ý bằng ${language === 'en' ? 'Tiếng Anh học thuật' : 'Tiếng Việt'} (viết "explanation" trước khi chốt đáp án để khớp 100%).`
+      : '- GIẢI THÍCH ("explanation"): CHỈ giữ lại lời giải thích đã có sẵn trong đề gốc; nếu không có thì để `"explanation": ""`.',
+    '- CẤM GẮN CHỮ CÁI ĐÁP ÁN TRONG "explanation" (với "mcq" và "multi_select"): KHÔNG nhắc A/B/C/D vị trí phương án trong `"explanation"`, giải thích trực tiếp bằng nội dung cốt lõi.',
     ...subjectHints,
     ...audioNoteLines,
-    '- CHUẨN ESCAPE JSON: Trong chuỗi JSON, MỌI dấu gạch chéo ngược của LaTeX (\\\\frac, \\\\ce, \\\\text, \\\\nu, \\\\rightarrow, \\\\beta, \\\\alpha, \\\\sigma, \\\\{, \\\\}...) đều BẮT BUỘC escape thành \\\\ (2 gạch chéo) và xuống dòng trong chuỗi dùng \\n (KHÔNG xuống dòng vật lý bên trong chuỗi JSON) để JSON.parse() chạy sạch không lỗi.',
+    '- CHUẨN ESCAPE JSON: Mọi `\\` của LaTeX (`\\\\frac`, `\\\\ce`...) viết thành 2 gạch chéo `\\\\`, xuống dòng dùng `\\n` trong chuỗi.',
     '',
-    'TỰ ĐỘNG PHÂN LOẠI ĐỦ 6 DẠNG CÂU HỎI CHUẨN (SCHEMA MẪU — thêm 2 trường tùy chọn "needs_image": true, "image_hint": "..." nếu câu có hình gốc):',
-    '1) Trắc nghiệm 3, 4 hoặc 8 lựa chọn ("question_type": "mcq" — PET Part 1/Listening dùng 3 options A–C; PET Matching/Gapped Text dùng 8 options A–H):',
-    '   {"question_type":"mcq","passage":"","content":"...","options":["...","...","...","..."],"explanation":"...","correct_index":0,"difficulty":"medium","needs_image":false,"image_hint":""}',
-    '   (Nếu là câu chọn tranh Listening Part 1 cần AI vẽ lại: thêm "option_image_prompts":["English prompt for A","for B","for C"]; hoặc nếu đề có hình gốc: "needs_image":true,"image_hint":"Đồ thị/tranh...")',
-    '2) Chọn nhiều đáp án đúng ("question_type": "multi_select" — khi đề yêu cầu chọn nhiều đáp án / từ 2 đáp án đúng trở lên trong 4–6 phương án):',
-    '   {"question_type":"multi_select","passage":"","content":"...","options":["...","...","...","..."],"explanation":"...","correct_indices":[0,2],"difficulty":"medium","needs_image":false,"image_hint":""}',
-    '3) Đúng / Sai nhiều ý ("question_type": "true_false" — tách chuẩn 4 ý a, b, c, d hoặc K ý a..j vào mảng "options"):',
-    '   {"question_type":"true_false","passage":"","content":"Câu dẫn chung...","options":["Mệnh đề ý a","Mệnh đề ý b","Mệnh đề ý c","Mệnh đề ý d"],"explanation":"...","tf_answers":[true,false,true,false],"correct_index":0,"difficulty":"medium","needs_image":false,"image_hint":""}',
-    `4) Trả lời ngắn / Điền từ / Điền số ("question_type": "short_answer" — PET Part 6 / Listening Part 3 điền 1–2 từ hoặc số; Toán/Lý/Hóa ${language === 'en' ? 'dùng dấu chấm thập phân VD "1.5"' : 'dùng dấu phẩy thập phân VD "1,5"'}):`,
-    `   {"question_type":"short_answer","passage":"","content":"...","options":[],"explanation":"...","short_answers":["${language === 'en' ? '1.5' : '1,5'}"],"correct_index":0,"difficulty":"medium","needs_image":false,"image_hint":""}`,
-    '5) Ghép nối / Dropdown ("question_type": "dropdown_match" — các ý con trong cùng 1 câu BẮT BUỘC dùng CHUNG MỘT ngân hàng "choices" giống hệt nhau):',
-    '   {"question_type":"dropdown_match","passage":"","content":"...","options":[],"explanation":"...","match_items":[{"label":"Ý a","choices":["Lựa chọn 1","Lựa chọn 2","Lựa chọn 3"],"answer":"Lựa chọn 1"},{"label":"Ý b","choices":["Lựa chọn 1","Lựa chọn 2","Lựa chọn 3"],"answer":"Lựa chọn 2"}],"correct_index":0,"difficulty":"medium","needs_image":false,"image_hint":""}',
-    '6) Tự luận / Viết bài Writing ("question_type": "writing" — PET Writing Part 1 Email & Part 2 Article/Story):',
-    '   {"question_type":"writing","passage":"<!--PET_WRITING:{\\"part\\":\\"part1_email\\"}-->\\nRead this email from...\\n\\nNotes:\\n1. ...","content":"Write an email using all the notes (about 100 words).","options":[],"explanation":"Sample B1+ response...","correct_index":0,"difficulty":"medium"}',
+    `VÍ DỤ JSON MẪU CHUẨN (${fewShotSpec.trackLabel}):`,
+    '```json',
+    fewShotSpec.sampleJson,
+    '```',
+    '',
+    'ĐỊNH DẠNG ĐỦ 6 DẠNG HỖ TRỢ:',
+    '1) `mcq` (3/4/8 options, `correct_index` 0-based) | 2) `multi_select` (`correct_indices`) | 3) `true_false` (`options` + `tf_answers`) | 4) `short_answer` (`options: []`, `short_answers: [...]`) | 5) `dropdown_match` (`match_items`) | 6) `writing` (`<!--PET_WRITING:...-->` ở đầu `passage`, `options: []`)',
     '',
     '=== DÁN TOÀN BỘ NỘI DUNG ĐỀ CÓ SẴN VÀO ĐÂY ===',
+    ...(embeddedRawText ? [embeddedRawText] : []),
   ];
 
   return lines.join('\n');
