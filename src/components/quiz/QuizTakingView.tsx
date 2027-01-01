@@ -5,10 +5,11 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Eraser,
   EyeOff,
   FileText,
   Flag,
-  Headphones,
+  Highlighter,
   Layers,
   PauseCircle,
   X,
@@ -43,6 +44,7 @@ import {
 import { parseWritingResponse } from '../../lib/writingTasks';
 import type { Quiz, QuizMode, TrueFalseSelectionTuple } from '../../types/database';
 import {
+  HIGHLIGHT_COLOR_OPTIONS,
   HighlightableContent,
   type HighlightColor,
   type TextHighlight,
@@ -123,6 +125,7 @@ export interface QuizTakingViewProps {
   highlightColor: HighlightColor;
   onChangeHighlightColor: (color: HighlightColor) => void;
   onClearQuestionHighlights: (questionId: string) => void;
+  onClearAllHighlights?: () => void;
   onAddHighlight: (targetKey: string, hl: TextHighlight) => void;
   onRequestRemoveHighlight: (targetKey: string, hlId: string) => void;
   eliminatedByQuestion: Record<string, number[]>;
@@ -192,6 +195,7 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
   highlightColor,
   onChangeHighlightColor,
   onClearQuestionHighlights,
+  onClearAllHighlights,
   onAddHighlight,
   onRequestRemoveHighlight,
   eliminatedByQuestion,
@@ -362,6 +366,15 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
     ? removeAudioBlockFromPassage(activePassage).trim()
     : activePassage;
 
+  const totalHighlightsCount = React.useMemo(
+    () =>
+      Object.values(highlightsByKey).reduce(
+        (sum, list) => sum + (Array.isArray(list) ? list.length : 0),
+        0,
+      ),
+    [highlightsByKey],
+  );
+
   const renderQuestionCardForIndex = (
     qIdx: number,
     opts?: {
@@ -374,6 +387,7 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
   ) => {
     const qItem = sessionQuestions[qIdx];
     const itemMeta = englishLayout?.byIndex[qIdx] ?? null;
+    const showPerQuestionHighlighter = viewMode === 'single';
     if (isWritingQuestion(qItem)) {
       return (
         <WritingTaskTakingCard
@@ -387,6 +401,13 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
           }
           value={shortAnswers[qItem.id] ?? ''}
           onChange={(val) => onChangeShortAnswer(qItem.id, val)}
+          highlightsByKey={highlightsByKey}
+          activeHighlightColor={highlightColor}
+          onChangeHighlightColor={onChangeHighlightColor}
+          onClearQuestionHighlights={onClearQuestionHighlights}
+          onAddHighlight={onAddHighlight}
+          onRequestRemoveHighlight={onRequestRemoveHighlight}
+          showHighlightToolbar={showPerQuestionHighlighter}
           hideFooterNav={opts?.hideFooterNav}
           cardId={opts?.cardId}
           isHighlightedCard={opts?.isHighlightedCard}
@@ -423,6 +444,7 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
         }
         compactBankLetters={opts?.compactBankLetters}
         isMergedShortGap={opts?.isMergedShortGap}
+        showHighlightToolbar={showPerQuestionHighlighter}
         hideFooterNav={opts?.hideFooterNav}
         cardId={opts?.cardId}
         isHighlightedCard={opts?.isHighlightedCard}
@@ -836,6 +858,54 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
             </div>
           </div>
         </div>
+        {viewMode === 'all' && (
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white/90 px-3 py-1.5 dark:border-slate-800 dark:bg-slate-900/90">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                <Highlighter className="h-3.5 w-3.5 text-amber-500" />
+                Bút nhớ chung:
+              </span>
+              <div
+                className="flex items-center gap-1.5"
+                role="radiogroup"
+                aria-label="Chọn màu bút nhớ dùng chung"
+              >
+                {HIGHLIGHT_COLOR_OPTIONS.map((opt) => {
+                  const isActive = highlightColor === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onChangeHighlightColor(opt.id)}
+                      title={`Bút nhớ màu ${opt.label}`}
+                      aria-label={`Bút nhớ màu ${opt.label}`}
+                      aria-checked={isActive}
+                      role="radio"
+                      className={`h-4.5 w-4.5 rounded-full border transition ${opt.dotClass} ${
+                        isActive
+                          ? 'scale-110 ring-2 ring-indigo-500 ring-offset-1 dark:ring-offset-slate-900'
+                          : 'opacity-70 hover:opacity-100'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+              <span className="hidden text-[11px] text-slate-400 sm:inline">
+                (Bôi đen văn bản ở bất kỳ câu nào để đánh dấu)
+              </span>
+            </div>
+            {totalHighlightsCount > 0 && onClearAllHighlights && (
+              <button
+                type="button"
+                onClick={onClearAllHighlights}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold text-rose-600 transition hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
+              >
+                <Eraser className="h-3 w-3" />
+                Xóa tất cả ({totalHighlightsCount})
+              </button>
+            )}
+          </div>
+        )}
         <div
           role="progressbar"
           aria-valuemin={0}
@@ -899,28 +969,16 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
           {viewMode === 'single' ? (
             <>
               {activeSingleAudioEntry && (
-                <div
-                  key={`part-audio-wrap-${activeSingleAudioEntry.trackKey}`}
-                  className="rounded-3xl border border-teal-200/80 bg-white/95 p-4 shadow-xs sm:p-5 dark:border-teal-900/60 dark:bg-slate-900/95"
-                >
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 dark:border-slate-800">
-                    <span className="cambridge-label inline-flex items-center gap-2 text-xs font-extrabold tracking-wide text-teal-700 uppercase dark:text-teal-300">
-                      <Headphones className="h-4 w-4 text-teal-600 dark:text-teal-400" />
-                      {activeSingleAudioEntry.isContinuousPartTrack
-                        ? activeEnglishMeta
-                          ? `File nghe liền mạch • ${activeEnglishMeta.partHeaderTitle}`
-                          : 'Bài nghe Listening liền mạch cả Part'
-                        : 'Bài nghe Listening'}
-                    </span>
-                    {activeSingleAudioEntry.isContinuousPartTrack && (
-                      <span className="cambridge-label rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-700 dark:bg-teal-950/60 dark:text-teal-300">
-                        Phát xuyên suốt khi chuyển câu
-                      </span>
-                    )}
-                  </div>
+                <div key={`part-audio-wrap-${activeSingleAudioEntry.trackKey}`}>
                   <ListeningAudioPlayer
                     key={activeSingleAudioEntry.trackKey}
                     data={activeSingleAudioEntry.audio}
+                    compact
+                    compactLabel={
+                      activeEnglishMeta
+                        ? activeEnglishMeta.partLabel.split(' • ').slice(0, 2).join(' • ')
+                        : 'File nghe Listening'
+                    }
                   />
                 </div>
               )}
@@ -1004,9 +1062,10 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
             <div className="space-y-6">
               {allModeClusters.map((cluster) => {
                 const startIdx = cluster.kind === 'single' ? cluster.idx : cluster.startIdx;
+                const clusterPartMeta = englishLayout?.byIndex[startIdx] ?? null;
                 const partMeta =
                   englishLayout && englishLayout.isPartStart[startIdx]
-                    ? englishLayout.byIndex[startIdx]
+                    ? clusterPartMeta
                     : null;
                 const genericPartTitle = !isCambridgeExam
                   ? nonEnglishPartHeaderAt(startIdx)
@@ -1052,21 +1111,17 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
                     >
                       {partBannerNode}
                       {clusterAudioData && (
-                        <div className="rounded-3xl border border-teal-200/80 bg-white/95 p-4 shadow-xs backdrop-blur-md sm:p-5 lg:sticky lg:top-20 lg:z-10 dark:border-teal-900/60 dark:bg-slate-900/95">
-                          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 dark:border-slate-800">
-                            <span className="cambridge-label inline-flex items-center gap-2 text-xs font-extrabold tracking-wide text-teal-700 uppercase dark:text-teal-300">
-                              <Headphones className="h-4 w-4 text-teal-600 dark:text-teal-400" />
-                              Bài nghe điền từ (Listening Part 3)
-                            </span>
-                            <span className="cambridge-label rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-700 dark:bg-teal-950/60 dark:text-teal-300">
-                              {formatPassageScope(
-                                cluster.startIdx + 1,
-                                cluster.endIdx + 1,
-                                isCambridgeExam,
-                              )}
-                            </span>
-                          </div>
-                          <ListeningAudioPlayer key={clusterAudioKey} data={clusterAudioData} />
+                        <div className="lg:sticky lg:top-24 lg:z-10">
+                          <ListeningAudioPlayer
+                            key={clusterAudioKey}
+                            data={clusterAudioData}
+                            compact
+                            compactLabel={
+                              clusterPartMeta
+                                ? clusterPartMeta.partLabel.split(' • ').slice(0, 2).join(' • ')
+                                : 'Listening • Part 3'
+                            }
+                          />
                         </div>
                       )}
                       <div className="rounded-3xl border border-indigo-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-indigo-900/60 dark:bg-slate-900">
@@ -1194,25 +1249,17 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
                     >
                       {partBannerNode}
                       {clusterAudioData && (
-                        <div className="rounded-3xl border border-teal-200/80 bg-white/95 p-4 shadow-xs backdrop-blur-md sm:p-5 lg:sticky lg:top-20 lg:z-10 dark:border-teal-900/60 dark:bg-slate-900/95">
-                          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 dark:border-slate-800">
-                            <span className="cambridge-label inline-flex items-center gap-2 text-xs font-extrabold tracking-wide text-teal-700 uppercase dark:text-teal-300">
-                              <Headphones className="h-4 w-4 text-teal-600 dark:text-teal-400" />
-                              {clusterAudioEntry?.isContinuousPartTrack
-                                ? partMeta
-                                  ? `File nghe liền mạch • ${partMeta.partHeaderTitle}`
-                                  : 'File nghe liền mạch cả Part'
-                                : 'Bài nghe Listening'}
-                            </span>
-                            <span className="cambridge-label rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-700 dark:bg-teal-950/60 dark:text-teal-300">
-                              {formatPassageScope(
-                                cluster.startIdx + 1,
-                                cluster.endIdx + 1,
-                                isCambridgeExam,
-                              )}
-                            </span>
-                          </div>
-                          <ListeningAudioPlayer key={clusterAudioKey} data={clusterAudioData} />
+                        <div className="lg:sticky lg:top-24 lg:z-10">
+                          <ListeningAudioPlayer
+                            key={clusterAudioKey}
+                            data={clusterAudioData}
+                            compact
+                            compactLabel={
+                              clusterPartMeta
+                                ? clusterPartMeta.partLabel.split(' • ').slice(0, 2).join(' • ')
+                                : `Listening (${formatPassageScope(cluster.startIdx + 1, cluster.endIdx + 1, isCambridgeExam)})`
+                            }
+                          />
                         </div>
                       )}
                       {(clusterReadingText || cluster.part4Bank) && (
@@ -1283,18 +1330,12 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
                   <section key={`all-single-${singleIdx}`} className="space-y-3">
                     {partBannerNode}
                     {singleAudioData && (
-                      <div className="rounded-3xl border border-teal-200/80 bg-white/95 p-4 shadow-xs sm:p-5 dark:border-teal-900/60 dark:bg-slate-900/95">
-                        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2 dark:border-slate-800">
-                          <span className="cambridge-label inline-flex items-center gap-2 text-xs font-extrabold tracking-wide text-teal-700 uppercase dark:text-teal-300">
-                            <Headphones className="h-4 w-4 text-teal-600 dark:text-teal-400" />
-                            {`Bài nghe Câu ${singleIdx + 1}`}
-                          </span>
-                        </div>
-                        <ListeningAudioPlayer
-                          key={`all-single-${singleIdx}-${singleAudioData.url || cluster.passage}`}
-                          data={singleAudioData}
-                        />
-                      </div>
+                      <ListeningAudioPlayer
+                        key={`all-single-${singleIdx}-${singleAudioData.url || cluster.passage}`}
+                        data={singleAudioData}
+                        compact
+                        compactLabel={`Câu ${singleIdx + 1}`}
+                      />
                     )}
                     {singleReadingText && (
                       <div className="rounded-3xl border border-indigo-200/80 bg-white p-4 shadow-xs sm:p-5 dark:border-indigo-900/60 dark:bg-slate-900">

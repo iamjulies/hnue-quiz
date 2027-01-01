@@ -1088,13 +1088,23 @@ export function useQuizSessionController() {
   };
 
   const handleClearQuestionHighlights = (questionId: string) => {
-    const key = `question:${questionId}`;
+    const exactKey = `question:${questionId}`;
+    const prefix = `${exactKey}:`;
     setHighlightsByKey((prev) => {
-      if (!prev[key]?.length) return prev;
+      const keysToDelete = Object.keys(prev).filter(
+        (k) => (k === exactKey || k.startsWith(prefix)) && (prev[k]?.length ?? 0) > 0,
+      );
+      if (keysToDelete.length === 0) return prev;
       const next = { ...prev };
-      delete next[key];
+      for (const k of keysToDelete) {
+        delete next[k];
+      }
       return next;
     });
+  };
+
+  const handleClearAllHighlights = () => {
+    setHighlightsByKey((prev) => (Object.keys(prev).length === 0 ? prev : {}));
   };
 
   const handleToggleEliminateOption = (questionId: string, origIdx: number) => {
@@ -1755,6 +1765,7 @@ export function useQuizSessionController() {
     handleAddHighlight,
     handleRequestRemoveHighlight,
     handleClearQuestionHighlights,
+    handleClearAllHighlights,
     handleToggleEliminateOption,
     submitQuiz,
   };

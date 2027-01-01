@@ -229,9 +229,12 @@ export const WritingAssistantSidebar: React.FC<WritingAssistantSidebarProps> = (
           ? `${wordCount} từ • thiếu ${90 - wordCount}`
           : `${wordCount} từ • vượt ${wordCount - 120}`;
 
+  const showStudyHelpers = mode === 'study' || mode === 'mistakes';
+
   return (
     <div className="space-y-4">
-      {/* 1. Interactive Self-Check Checklist */}
+      {/* 1. Interactive Self-Check Checklist (study / mistakes only) */}
+      {showStudyHelpers && (
       <div className="hnue-glass-surface rounded-3xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -337,8 +340,9 @@ export const WritingAssistantSidebar: React.FC<WritingAssistantSidebarProps> = (
           </div>
         )}
       </div>
+      )}
 
-      {/* 2. Quick Outline / Scratchpad */}
+      {/* 2. Quick Outline / Scratchpad (always visible, including exam mode) */}
       <div className="hnue-glass-surface rounded-3xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
         <div className="mb-2.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -368,7 +372,8 @@ export const WritingAssistantSidebar: React.FC<WritingAssistantSidebarProps> = (
         />
       </div>
 
-      {/* 3. Collapsible B1 Linkers & Structures Reminder */}
+      {/* 3. Collapsible B1 Linkers & Structures Reminder (study / mistakes only) */}
+      {showStudyHelpers && (
       <div className="hnue-glass-surface rounded-3xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
         <button
           type="button"
@@ -405,6 +410,7 @@ export const WritingAssistantSidebar: React.FC<WritingAssistantSidebarProps> = (
           </div>
         )}
       </div>
+      )}
     </div>
   );
 };

@@ -49,6 +49,7 @@ interface QuizQuestionCardProps {
   englishPartBadge?: string | null;
   compactBankLetters?: boolean;
   isMergedShortGap?: boolean;
+  showHighlightToolbar?: boolean;
   hideFooterNav?: boolean;
   cardId?: string;
   isHighlightedCard?: boolean;
@@ -119,6 +120,7 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
   englishPartBadge = null,
   compactBankLetters = false,
   isMergedShortGap = false,
+  showHighlightToolbar = true,
   hideFooterNav = false,
   cardId,
   isHighlightedCard = false,
@@ -294,6 +296,7 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
         </div>
       </div>
 
+      {showHighlightToolbar && (
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50/70 px-3 py-2 dark:border-slate-800/80 dark:bg-slate-950/50">
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
@@ -333,6 +336,7 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
           </button>
         )}
       </div>
+      )}
 
       {isScratchpadOpen && onChangeScratchpad && (
         <div className="mb-4 rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-3 dark:border-indigo-900/60 dark:bg-indigo-950/20">

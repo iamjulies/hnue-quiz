@@ -283,6 +283,7 @@ export const QuizPage: React.FC = () => {
       highlightColor={c.highlightColor}
       onChangeHighlightColor={c.setHighlightColor}
       onClearQuestionHighlights={c.handleClearQuestionHighlights}
+      onClearAllHighlights={c.handleClearAllHighlights}
       onAddHighlight={c.handleAddHighlight}
       onRequestRemoveHighlight={c.handleRequestRemoveHighlight}
       eliminatedByQuestion={c.eliminatedByQuestion}

@@ -258,12 +258,16 @@ interface ListeningAudioPlayerProps {
   code?: string;
   data?: ListeningAudioBlockData | null;
   className?: string;
+  compact?: boolean;
+  compactLabel?: string;
 }
 
 export const ListeningAudioPlayer: React.FC<ListeningAudioPlayerProps> = ({
   code,
   data,
   className = '',
+  compact = false,
+  compactLabel,
 }) => {
   const ctx = useListeningPlayback();
   const parsed = useMemo(() => {
@@ -454,66 +458,294 @@ export const ListeningAudioPlayer: React.FC<ListeningAudioPlayerProps> = ({
     return null;
   }
 
+  const audioElementNode = audioUrl ? (
+    <audio
+      ref={audioRef}
+      src={audioUrl}
+      preload="metadata"
+      onLoadedMetadata={(e) => {
+        const d = e.currentTarget.duration;
+        if (Number.isFinite(d) && d > 0) setDuration(d);
+        e.currentTarget.playbackRate = playbackRate;
+        if (pendingResumeTimeRef.current !== null && pendingResumeTimeRef.current > 0) {
+          const clamped =
+            Number.isFinite(d) && d > 0.5
+              ? Math.min(pendingResumeTimeRef.current, d - 0.25)
+              : pendingResumeTimeRef.current;
+          e.currentTarget.currentTime = clamped;
+          latestStateRef.current.currentTime = clamped;
+          setCurrentTime(clamped);
+          pendingResumeTimeRef.current = null;
+        }
+      }}
+      onTimeUpdate={(e) => {
+        const t = e.currentTarget.currentTime || 0;
+        latestStateRef.current.currentTime = t;
+        setCurrentTime(t);
+        const now = Date.now();
+        if (now - lastSavedAtRef.current >= TIME_SAVE_THROTTLE_MS) {
+          lastSavedAtRef.current = now;
+          ctx.saveTrackTime(audioStorageKey, t, true);
+        }
+      }}
+      onPause={(e) => {
+        const el = e.currentTarget;
+        if (!el.ended) {
+          const t = el.currentTime || 0;
+          latestStateRef.current.currentTime = t;
+          ctx.saveTrackTime(audioStorageKey, t, latestStateRef.current.inProgress || t > 0);
+          setIsPlaying(false);
+        }
+      }}
+      onWaiting={() => setIsBuffering(true)}
+      onCanPlay={() => setIsBuffering(false)}
+      onEnded={() => {
+        setIsPlaying(false);
+        latestStateRef.current.inProgress = false;
+        latestStateRef.current.currentTime = 0;
+        pendingResumeTimeRef.current = null;
+        ctx.completeTrackRun(audioStorageKey);
+        setCurrentTime(0);
+      }}
+      onError={() => {
+        setIsPlaying(false);
+        setIsBuffering(false);
+        setAudioError('Không tải được file âm thanh Listening.');
+      }}
+    />
+  ) : null;
+
+  if (compact) {
+    const shortLabel = compactLabel || title || 'Listening';
+    return (
+      <div
+        className={`listening-audio-player-box hnue-glass-surface overflow-hidden rounded-2xl border border-teal-200/90 bg-white/95 px-3 py-2 shadow-xs backdrop-blur-md dark:border-teal-800/70 dark:bg-slate-900/95 ${className}`}
+      >
+        {audioElementNode}
+
+        {!audioUrl ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-amber-800 dark:text-amber-200">
+            <span className="inline-flex items-center gap-1.5 font-bold">
+              <Headphones className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
+              {shortLabel}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" /> Chưa có file .mp3
+            </span>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            {/* Short Part badge */}
+            <span
+              title={title || shortLabel}
+              className="inline-flex max-w-[165px] items-center gap-1 truncate rounded-lg bg-teal-50 px-2 py-1 text-[11px] font-extrabold text-teal-800 dark:bg-teal-950/60 dark:text-teal-200"
+            >
+              <Headphones className="h-3 w-3 shrink-0 text-teal-600 dark:text-teal-400" />
+              <span className="truncate">{shortLabel}</span>
+            </span>
+
+            {/* Play / Pause */}
+            <button
+              type="button"
+              disabled={isExhausted}
+              onClick={() => void handleTogglePlay()}
+              className={`hnue-spring-btn inline-flex h-8 shrink-0 items-center gap-1 rounded-xl px-2.5 text-[11px] font-extrabold shadow-2xs transition ${
+                isExhausted
+                  ? 'cursor-not-allowed bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                  : 'bg-gradient-to-r from-teal-600 to-emerald-600 text-white hover:from-teal-700 hover:to-emerald-700'
+              }`}
+            >
+              {isBuffering ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : isPlaying ? (
+                <Pause className="h-3.5 w-3.5 fill-current" />
+              ) : (
+                <Play className="h-3.5 w-3.5 fill-current" />
+              )}
+              <span>
+                {isExhausted
+                  ? `Hết ${maxPlays}/${maxPlays}`
+                  : isPlaying
+                    ? 'Tạm dừng'
+                    : canResumePrompt
+                      ? `Tiếp (${formatAudioClock(currentTime)})`
+                      : isTrackInProgress
+                        ? 'Tiếp tục'
+                        : 'Nghe'}
+              </span>
+            </button>
+
+            {canSeek && (
+              <div className="hidden items-center gap-1 sm:flex">
+                <button
+                  type="button"
+                  onClick={() => handleSeekTo(currentTime - 5)}
+                  title="Tua lùi 5 giây"
+                  className="inline-flex h-7 items-center gap-0.5 rounded-lg border border-slate-200 bg-white px-1.5 text-[10px] font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  <RotateCcw className="h-2.5 w-2.5" />
+                  5s
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSeekTo(currentTime + 5)}
+                  title="Tua tới 5 giây"
+                  className="inline-flex h-7 items-center gap-0.5 rounded-lg border border-slate-200 bg-white px-1.5 text-[10px] font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  5s
+                  <RotateCw className="h-2.5 w-2.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Slim progress bar + clock */}
+            <div className="flex min-w-[115px] flex-1 items-center gap-1.5">
+              <span className="w-9 shrink-0 font-mono text-[10px] font-bold text-slate-600 tabular-nums dark:text-slate-300">
+                {formatAudioClock(currentTime)}
+              </span>
+              <div className="relative flex flex-1 items-center">
+                {canSeek ? (
+                  <input
+                    type="range"
+                    min={0}
+                    max={duration > 0 ? duration : 100}
+                    step={0.25}
+                    value={duration > 0 ? currentTime : 0}
+                    onChange={(e) => handleSeekTo(Number(e.target.value))}
+                    aria-label="Thanh tiến trình bài nghe"
+                    className="h-1.5 w-full cursor-pointer accent-teal-600"
+                  />
+                ) : (
+                  <div
+                    title="Chế độ Thi thử: không cho phép tua nhanh"
+                    className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800"
+                  >
+                    <div
+                      style={{ width: `${progressPct}%` }}
+                      className="h-full rounded-full bg-gradient-to-r from-teal-500 to-emerald-500 transition-[width] duration-150"
+                    />
+                  </div>
+                )}
+              </div>
+              <span className="w-9 shrink-0 text-right font-mono text-[10px] font-bold text-slate-500 tabular-nums dark:text-slate-400">
+                {duration > 0 ? formatAudioClock(duration) : '--:--'}
+              </span>
+            </div>
+
+            {/* Compact speed pills */}
+            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white/90 p-0.5 dark:border-slate-700 dark:bg-slate-900">
+              {SPEED_OPTIONS.map((spd) => (
+                <button
+                  key={spd}
+                  type="button"
+                  onClick={() => setPlaybackRate(spd)}
+                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold transition ${
+                    playbackRate === spd
+                      ? 'bg-teal-600 text-white'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                  }`}
+                >
+                  {spd === 1 ? '1x' : `${spd}x`}
+                </button>
+              ))}
+            </div>
+
+            {/* Mute toggle */}
+            <button
+              type="button"
+              onClick={() => setMuted((v) => !v)}
+              aria-label={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+            >
+              {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+            </button>
+
+            {/* Play count badge */}
+            {hasPlayLimit ? (
+              <span
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold tabular-nums ${
+                  isExhausted
+                    ? 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                    : 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                }`}
+              >
+                Lượt {Math.min(playsUsed, maxPlays)}/{maxPlays}
+              </span>
+            ) : (
+              <span className="inline-flex shrink-0 items-center rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-700 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300">
+                ∞
+              </span>
+            )}
+
+            {/* Compact Transcript icon / lock tooltip */}
+            {transcript.trim() &&
+              (canViewTranscript ? (
+                <button
+                  type="button"
+                  onClick={() => setShowTranscript((v) => !v)}
+                  title={showTranscript ? 'Ẩn Transcript đối chiếu' : 'Xem Transcript đối chiếu'}
+                  aria-label="Transcript đối chiếu"
+                  className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[10px] font-bold transition ${
+                    showTranscript
+                      ? 'border-teal-500 bg-teal-600 text-white'
+                      : 'border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100 dark:border-teal-800 dark:bg-teal-950/50 dark:text-teal-300'
+                  }`}
+                >
+                  <FileText className="h-3 w-3" />
+                  <span className="hidden sm:inline">Script</span>
+                </button>
+              ) : (
+                <span
+                  title="Transcript sẽ tự động mở khóa sau khi nộp bài (Chế độ Thi thử)"
+                  aria-label="Transcript đang khóa trong chế độ Thi thử"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300"
+                >
+                  <Lock className="h-3 w-3" />
+                </span>
+              ))}
+          </div>
+        )}
+
+        {audioError && (
+          <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+            <AlertCircle className="h-3 w-3 shrink-0" />
+            <span>{audioError}</span>
+          </div>
+        )}
+
+        {canViewTranscript && showTranscript && transcript.trim() && (
+          <div className="mt-2 max-h-48 space-y-1 overflow-y-auto rounded-xl border border-slate-200 bg-white/95 p-2.5 text-xs leading-relaxed text-slate-700 dark:border-slate-800 dark:bg-slate-950/85 dark:text-slate-200">
+            {transcript.split('\n').map((line, lIdx) => {
+              const clean = line.trim();
+              if (!clean) return null;
+              const speakerMatch = clean.match(/^([A-Za-zÀ-ỹ0-9 ._-]{1,24}:)\s*(.+)$/);
+              if (speakerMatch) {
+                return (
+                  <p key={lIdx} className="leading-relaxed">
+                    <strong className="mr-1.5 font-extrabold text-teal-700 dark:text-teal-300">
+                      {speakerMatch[1]}
+                    </strong>
+                    <span>{speakerMatch[2]}</span>
+                  </p>
+                );
+              }
+              return (
+                <p key={lIdx} className="leading-relaxed">
+                  {clean}
+                </p>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div
       className={`listening-audio-player-box hnue-glass-surface my-2 overflow-hidden rounded-2xl border border-teal-200/80 bg-gradient-to-br from-teal-50/85 via-white/95 to-sky-50/75 p-3.5 shadow-xs sm:p-4 dark:border-teal-800/60 dark:from-teal-950/50 dark:via-slate-900/95 dark:to-slate-950/90 ${className}`}
     >
-      {audioUrl && (
-        <audio
-          ref={audioRef}
-          src={audioUrl}
-          preload="metadata"
-          onLoadedMetadata={(e) => {
-            const d = e.currentTarget.duration;
-            if (Number.isFinite(d) && d > 0) setDuration(d);
-            e.currentTarget.playbackRate = playbackRate;
-            if (pendingResumeTimeRef.current !== null && pendingResumeTimeRef.current > 0) {
-              const clamped =
-                Number.isFinite(d) && d > 0.5
-                  ? Math.min(pendingResumeTimeRef.current, d - 0.25)
-                  : pendingResumeTimeRef.current;
-              e.currentTarget.currentTime = clamped;
-              latestStateRef.current.currentTime = clamped;
-              setCurrentTime(clamped);
-              pendingResumeTimeRef.current = null;
-            }
-          }}
-          onTimeUpdate={(e) => {
-            const t = e.currentTarget.currentTime || 0;
-            latestStateRef.current.currentTime = t;
-            setCurrentTime(t);
-            const now = Date.now();
-            if (now - lastSavedAtRef.current >= TIME_SAVE_THROTTLE_MS) {
-              lastSavedAtRef.current = now;
-              ctx.saveTrackTime(audioStorageKey, t, true);
-            }
-          }}
-          onPause={(e) => {
-            const el = e.currentTarget;
-            if (!el.ended) {
-              const t = el.currentTime || 0;
-              latestStateRef.current.currentTime = t;
-              ctx.saveTrackTime(audioStorageKey, t, latestStateRef.current.inProgress || t > 0);
-              setIsPlaying(false);
-            }
-          }}
-          onWaiting={() => setIsBuffering(true)}
-          onCanPlay={() => setIsBuffering(false)}
-          onEnded={() => {
-            setIsPlaying(false);
-            latestStateRef.current.inProgress = false;
-            latestStateRef.current.currentTime = 0;
-            pendingResumeTimeRef.current = null;
-            ctx.completeTrackRun(audioStorageKey);
-            setCurrentTime(0);
-          }}
-          onError={() => {
-            setIsPlaying(false);
-            setIsBuffering(false);
-            setAudioError('Không tải được file âm thanh Listening.');
-          }}
-        />
-      )}
+      {audioElementNode}
 
       {/* Header row */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

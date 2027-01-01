@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bookmark,
@@ -6,8 +6,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Eraser,
   FileText,
   Flag,
+  Highlighter,
   Mail,
   PenLine,
   Sparkles,
@@ -22,6 +24,12 @@ import {
   type WritingChoiceOption,
 } from '../../lib/writingTasks';
 import type { QuizMode } from '../../types/database';
+import {
+  HIGHLIGHT_COLOR_OPTIONS,
+  HighlightableContent,
+  type HighlightColor,
+  type TextHighlight,
+} from '../HighlightableContent';
 import { DifficultyBadge, type PreparedQuestion } from './quizUtils';
 
 interface WritingTaskTakingCardProps {
@@ -32,6 +40,13 @@ interface WritingTaskTakingCardProps {
   englishPartBadge?: string | null;
   value: string;
   onChange: (nextSerializedValue: string) => void;
+  highlightsByKey?: Record<string, TextHighlight[]>;
+  activeHighlightColor?: HighlightColor;
+  onChangeHighlightColor?: (color: HighlightColor) => void;
+  onClearQuestionHighlights?: (questionId: string) => void;
+  onAddHighlight?: (targetKey: string, hl: TextHighlight) => void;
+  onRequestRemoveHighlight?: (targetKey: string, hlId: string) => void;
+  showHighlightToolbar?: boolean;
   hideFooterNav?: boolean;
   cardId?: string;
   isHighlightedCard?: boolean;
@@ -53,6 +68,13 @@ export const WritingTaskTakingCard: React.FC<WritingTaskTakingCardProps> = ({
   englishPartBadge,
   value,
   onChange,
+  highlightsByKey = {},
+  activeHighlightColor = 'yellow',
+  onChangeHighlightColor,
+  onClearQuestionHighlights,
+  onAddHighlight,
+  onRequestRemoveHighlight,
+  showHighlightToolbar = true,
   hideFooterNav = false,
   cardId,
   isHighlightedCard = false,
@@ -66,6 +88,58 @@ export const WritingTaskTakingCard: React.FC<WritingTaskTakingCardProps> = ({
   onRequestSubmit,
 }) => {
   const [showStudyModel, setShowStudyModel] = useState(false);
+  const [clipboardNotice, setClipboardNotice] = useState<string | null>(null);
+  const clipboardTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (clipboardTimerRef.current) {
+        window.clearTimeout(clipboardTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleGuardEssayClipboard = (e: React.SyntheticEvent) => {
+    e.preventDefault();
+    setClipboardNotice('Không hỗ trợ sao chép/dán trong khung viết bài chính.');
+    if (clipboardTimerRef.current) {
+      window.clearTimeout(clipboardTimerRef.current);
+    }
+    clipboardTimerRef.current = window.setTimeout(() => {
+      setClipboardNotice(null);
+      clipboardTimerRef.current = null;
+    }, 2800);
+  };
+
+  const questionHighlightPrefix = `question:${question.id}:`;
+  const questionHighlightsCount = useMemo(
+    () =>
+      Object.entries(highlightsByKey).reduce((sum, [k, list]) => {
+        if (k === `question:${question.id}` || k.startsWith(questionHighlightPrefix)) {
+          return sum + (Array.isArray(list) ? list.length : 0);
+        }
+        return sum;
+      }, 0),
+    [highlightsByKey, question.id, questionHighlightPrefix],
+  );
+
+  const renderHighlightable = (subKey: string, text: string) => {
+    const targetKey = `question:${question.id}:${subKey}`;
+    if (!onAddHighlight || !onRequestRemoveHighlight) {
+      return <>{text}</>;
+    }
+    return (
+      <HighlightableContent
+        targetKey={targetKey}
+        content={text}
+        highlights={highlightsByKey[targetKey] ?? []}
+        activeColor={activeHighlightColor}
+        onAddHighlight={(hl) => onAddHighlight(targetKey, hl)}
+        onRequestRemove={(hlId) => onRequestRemoveHighlight(targetKey, hlId)}
+        clearSelectionAfterHighlight={true}
+      />
+    );
+  };
 
   const task = useMemo(() => parseWritingTask(question), [question]);
   const defaultChoice: WritingChoiceOption | undefined =
@@ -187,6 +261,49 @@ export const WritingTaskTakingCard: React.FC<WritingTaskTakingCardProps> = ({
         </div>
       </div>
 
+      {/* Bút nhớ Toolbar (ẩn trong chế độ Cả đề để dùng thanh chung phía trên) */}
+      {showHighlightToolbar && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50/70 px-3 py-2 dark:border-slate-800/80 dark:bg-slate-950/50">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              <Highlighter className="h-3.5 w-3.5 text-amber-500" />
+              Bút nhớ đề bài:
+            </span>
+            <div className="flex items-center gap-1.5" role="radiogroup" aria-label="Chọn màu bút nhớ">
+              {HIGHLIGHT_COLOR_OPTIONS.map((opt) => {
+                const isActive = activeHighlightColor === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onChangeHighlightColor?.(opt.id)}
+                    title={`Bút nhớ màu ${opt.label}`}
+                    aria-label={`Bút nhớ màu ${opt.label}`}
+                    aria-checked={isActive}
+                    role="radio"
+                    className={`h-5 w-5 rounded-full border transition ${opt.dotClass} ${
+                      isActive
+                        ? 'scale-110 ring-2 ring-indigo-500 ring-offset-1 dark:ring-offset-slate-900'
+                        : 'opacity-70 hover:opacity-100'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+          </div>
+          {questionHighlightsCount > 0 && onClearQuestionHighlights && (
+            <button
+              type="button"
+              onClick={() => onClearQuestionHighlights(question.id)}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-rose-600 transition hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
+            >
+              <Eraser className="h-3 w-3" />
+              Xóa highlight ({questionHighlightsCount})
+            </button>
+          )}
+        </div>
+      )}
+
       {/* 2-Column Workspace: Prompt Left + Essay Composer Right */}
       <div className="grid gap-5 lg:grid-cols-12">
         {/* Left: Prompt / Stimulus */}
@@ -227,9 +344,9 @@ export const WritingTaskTakingCard: React.FC<WritingTaskTakingCardProps> = ({
 
           {task.kind === 'part1_email' && task.email && (
             <div className="space-y-3">
-              <p className="text-xs font-semibold leading-relaxed text-slate-600 dark:text-slate-300">
-                {task.email.instruction}
-              </p>
+              <div className="text-xs font-semibold leading-relaxed text-slate-600 dark:text-slate-300">
+                {renderHighlightable('email-inst', task.email.instruction)}
+              </div>
 
               {/* Email Frame */}
               <div className="overflow-hidden rounded-2xl border border-sky-200 bg-white shadow-2xs dark:border-sky-800/70 dark:bg-slate-950/80">
@@ -248,7 +365,7 @@ export const WritingTaskTakingCard: React.FC<WritingTaskTakingCardProps> = ({
                   )}
                 </div>
                 <div className="whitespace-pre-line p-4 text-sm leading-relaxed text-slate-800 dark:text-slate-100">
-                  {task.email.body}
+                  {renderHighlightable('email-body', task.email.body)}
                 </div>
               </div>
 
@@ -267,16 +384,18 @@ export const WritingTaskTakingCard: React.FC<WritingTaskTakingCardProps> = ({
                         <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[11px] font-extrabold text-white">
                           {nIdx + 1}
                         </span>
-                        <span className="leading-snug">{note}</span>
+                        <div className="min-w-0 flex-1 leading-snug">
+                          {renderHighlightable(`email-note-${nIdx}`, note)}
+                        </div>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
 
-              <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
-                {task.instruction}
-              </p>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
+                {renderHighlightable('task-inst', task.instruction)}
+              </div>
             </div>
           )}
 
@@ -290,11 +409,11 @@ export const WritingTaskTakingCard: React.FC<WritingTaskTakingCardProps> = ({
                       {task.article.announcementHeader}
                     </div>
                     <div className="mt-0.5 text-sm font-extrabold text-slate-900 dark:text-white">
-                      {task.article.title}
+                      {renderHighlightable('article-title', task.article.title)}
                     </div>
                   </div>
                   <div className="whitespace-pre-line p-4 text-sm leading-relaxed text-slate-800 dark:text-slate-100">
-                    {task.article.noticeBody}
+                    {renderHighlightable('article-body', task.article.noticeBody)}
                   </div>
                 </div>
 
@@ -320,12 +439,12 @@ export const WritingTaskTakingCard: React.FC<WritingTaskTakingCardProps> = ({
                   Story Prompt (~100 words)
                 </div>
                 <div className="space-y-3 p-4 text-sm leading-relaxed text-slate-800 dark:text-slate-100">
-                  <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                    {task.story.instruction}
-                  </p>
+                  <div className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                    {renderHighlightable('story-inst', task.story.instruction)}
+                  </div>
                   {storyOpening && (
                     <blockquote className="rounded-xl border-l-4 border-indigo-500 bg-indigo-50/75 px-3.5 py-2.5 font-semibold italic text-indigo-950 dark:border-indigo-400 dark:bg-indigo-950/40 dark:text-indigo-100">
-                      “{storyOpening}”
+                      {renderHighlightable('story-opening', `“${storyOpening}”`)}
                     </blockquote>
                   )}
                 </div>
@@ -390,10 +509,18 @@ export const WritingTaskTakingCard: React.FC<WritingTaskTakingCardProps> = ({
             </div>
           )}
 
-          {/* Essay Textarea */}
+          {/* Essay Textarea (Anti copy/paste/cut/drop) */}
           <textarea
             value={essayText}
             onChange={(e) => handleEssayChange(e.target.value)}
+            onCopy={handleGuardEssayClipboard}
+            onPaste={handleGuardEssayClipboard}
+            onCut={handleGuardEssayClipboard}
+            onDrop={(e) => {
+              if (e.dataTransfer?.types?.length) {
+                handleGuardEssayClipboard(e);
+              }
+            }}
             rows={13}
             spellCheck={false}
             autoCapitalize="sentences"
@@ -406,6 +533,17 @@ export const WritingTaskTakingCard: React.FC<WritingTaskTakingCardProps> = ({
             }
             className="min-h-[270px] w-full flex-1 resize-y rounded-2xl border border-slate-300 bg-white p-4 font-sans text-sm leading-relaxed text-slate-900 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
           />
+
+          {clipboardNotice && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50/90 px-3 py-1.5 text-xs font-semibold text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200"
+            >
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              <span>{clipboardNotice}</span>
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
             <span>Bài viết tự động lưu nháp liên tục trên trình duyệt &amp; tài khoản.</span>
