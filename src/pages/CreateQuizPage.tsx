@@ -1378,10 +1378,17 @@ export const CreateQuizPage: React.FC = () => {
             workingImages[optIdx] = res.url;
             succeeded += 1;
             const snapshotImages = [...workingImages];
+            const allOptsHaveImg =
+              snapshotImages.length >= currentQ.options.length &&
+              snapshotImages.every((img) => Boolean(img?.trim()));
             setQuestions((prev) =>
               prev.map((qItem) =>
                 qItem.tempId === target.tempId
-                  ? { ...qItem, option_images: snapshotImages }
+                  ? {
+                      ...qItem,
+                      option_images: snapshotImages,
+                      ...(allOptsHaveImg ? { needs_image: false } : {}),
+                    }
                   : qItem,
               ),
             );

@@ -3,6 +3,7 @@ import { cfAi, cfAiSettings, isCfPrimaryActive } from '../cfDataApi';
 import { stripCitationTags } from '../text';
 import {
   getTrueFalseSubLabel,
+  hasVisualInQuestionOptions,
   shouldLockOptionShuffle,
   TRUE_FALSE_MAX_SUB_ITEMS,
   TRUE_FALSE_MIN_SUB_ITEMS,
@@ -1878,7 +1879,7 @@ export function normalizeAndAuditConvertedQuestions(
 
   normalized.forEach((q, idx) => {
     const globalIdx = offset + idx;
-    if (q.needs_image && !q.image_url?.trim()) {
+    if (q.needs_image && !q.image_url?.trim() && !hasVisualInQuestionOptions(q)) {
       missingImageIndices.push(globalIdx);
     }
     const audioInfo = extractAudioUrlFromPassageLocal(q.passage || '');

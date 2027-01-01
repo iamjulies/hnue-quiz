@@ -252,7 +252,13 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
           });
           workingImages[optIdx] = res.url;
           succeeded += 1;
-          onUpdateQuestion(qIdx, { option_images: [...workingImages] });
+          const allOptsHaveImg =
+            workingImages.length >= q.options.length &&
+            workingImages.every((img) => Boolean(img?.trim()));
+          onUpdateQuestion(qIdx, {
+            option_images: [...workingImages],
+            ...(allOptsHaveImg ? { needs_image: false } : {}),
+          });
         } catch (imgErr) {
           const cfErr = imgErr as Error & { code?: string; status?: number };
           if (cfErr.status === 401 || cfErr.status === 429) {
@@ -483,7 +489,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
           <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
             {typeShortLabel} • {difficultyLabel}
           </span>
-          {q.needs_image && !q.image_url && (
+          {q.needs_image && !q.image_url?.trim() && !hasVisualInQuestionOptions(q) && (
             <span
               title={q.image_hint || 'Cần bổ sung hình ảnh từ đề gốc'}
               className="shrink-0 rounded-md border border-amber-300/80 bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-800 dark:border-amber-700/70 dark:bg-amber-950/50 dark:text-amber-200"
@@ -1145,7 +1151,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
             </div>
           )}
 
-          {q.needs_image && !q.image_url && (
+          {q.needs_image && !q.image_url?.trim() && !hasVisualInQuestionOptions(q) && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/80 bg-amber-50/90 px-3 py-2 text-xs font-medium text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
               <button
                 type="button"
@@ -2228,7 +2234,13 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
             const nextImages = q.options.map((_, i) =>
               i === r2ImagePickerTarget.index ? selectedUrl : (q.option_images?.[i] ?? null),
             );
-            onUpdateQuestion(qIdx, { option_images: nextImages });
+            const allOptsHaveImg =
+              nextImages.length >= q.options.length &&
+              nextImages.every((img) => Boolean(img?.trim()));
+            onUpdateQuestion(qIdx, {
+              option_images: nextImages,
+              ...(allOptsHaveImg ? { needs_image: false } : {}),
+            });
           }
         }}
       />

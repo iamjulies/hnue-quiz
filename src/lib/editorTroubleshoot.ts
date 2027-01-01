@@ -10,6 +10,7 @@ import {
   getNormalizedCorrectIndices,
   getNormalizedShortAnswers,
   getTrueFalseSubLabel,
+  hasVisualInQuestionOptions,
   TRUE_FALSE_MIN_SUB_ITEMS,
 } from './scoring';
 import type { DraftQuestion, Visibility } from '../types/database';
@@ -732,7 +733,7 @@ export function lintQuizDraftDetailed(params: {
     }
 
     // 6b. Missing required image flagged by AI / JSON import
-    if (q.needs_image && !q.image_url?.trim()) {
+    if (q.needs_image && !q.image_url?.trim() && !hasVisualInQuestionOptions(q)) {
       const hint = q.image_hint?.trim();
       issues.push({
         id: `${baseKey}-missing-image`,
