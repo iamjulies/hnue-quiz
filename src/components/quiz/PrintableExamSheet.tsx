@@ -223,12 +223,18 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
     );
   };
 
+  const isEnglishPrint = Boolean(
+    effectiveIsEnglishTrack || isCambridgeExam || quiz.language === 'en',
+  );
+
   return (
   <>
     {/* Dedicated Printable Exam Paper (off-screen preloaded while preparingPrint, visible on print) */}
     {!printOmrOnly && (
       <div
         className={`print-exam-sheet ${isCambridgeExam ? 'cambridge-exam' : ''} ${
+          isEnglishPrint ? 'english-exam-print' : ''
+        } ${
           preparingPrint
             ? 'fixed top-0 -left-[9999px] opacity-0 pointer-events-none print:static print:left-0 print:opacity-100 print:block'
             : 'hidden print:block'
@@ -365,7 +371,7 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
               <>
                 {showEnglishPartHeader && englishPartMeta && (
                   <div className="cambridge-title mt-3 border-b-2 border-black pb-1.5 print:break-after-avoid">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2 text-[11.5pt] font-bold uppercase">
+                    <div className="english-part-heading flex flex-wrap items-baseline justify-between gap-2 text-[12pt] font-bold uppercase">
                       <span>{englishPartMeta.partHeaderTitle}</span>
                       <span className="text-[10pt] font-semibold normal-case">
                         ({formatPoints(englishPartMeta.points)} điểm)

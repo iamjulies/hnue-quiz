@@ -2641,7 +2641,7 @@ export const DashboardPage: React.FC = () => {
       {/* Dedicated Printable Wrong Bank Exam Sheet */}
       {wrongPracticePool.length > 0 && (
         <div
-          className={`print-exam-sheet ${isWrongPrintEnglish ? 'cambridge-exam' : ''} ${
+          className={`print-exam-sheet ${isWrongPrintEnglish ? 'cambridge-exam english-exam-print' : ''} ${
             preparingWrongPrint
               ? 'fixed top-0 -left-[9999px] opacity-0 pointer-events-none print:static print:left-0 print:opacity-100 print:block'
               : 'hidden print:block'

@@ -74,8 +74,10 @@ import {
 } from './quizUtils';
 
 export type QuizTakingViewMode = 'single' | 'all';
+export type ReadingFontScale = 'sm' | 'md' | 'lg';
 
 const QUIZ_VIEW_MODE_STORAGE_KEY = 'hnue:quiz-view-mode';
+const READING_FONT_SCALE_STORAGE_KEY = 'hnue:reading-font-scale';
 
 function loadSavedQuizViewMode(): QuizTakingViewMode {
   try {
@@ -85,11 +87,21 @@ function loadSavedQuizViewMode(): QuizTakingViewMode {
   }
 }
 
+function loadSavedReadingFontScale(): ReadingFontScale {
+  try {
+    const raw = localStorage.getItem(READING_FONT_SCALE_STORAGE_KEY);
+    return raw === 'sm' || raw === 'lg' ? raw : 'md';
+  } catch {
+    return 'md';
+  }
+}
+
 export interface QuizTakingViewProps {
   quiz: Quiz;
   mode: QuizMode;
   canReport: boolean;
   isCambridgeExam: boolean;
+  isEnglishTrack?: boolean;
   isEducationPsychQuiz: boolean;
   isMatrixTheoryQuiz: boolean;
   isThptMathQuiz: boolean;
@@ -160,6 +172,7 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
   mode,
   canReport,
   isCambridgeExam,
+  isEnglishTrack = false,
   isEducationPsychQuiz,
   isMatrixTheoryQuiz,
   isThptMathQuiz,
@@ -226,6 +239,10 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
 }) => {
   const [refNoteExpanded, setRefNoteExpanded] = useState(true);
   const [viewMode, setViewMode] = useState<QuizTakingViewMode>(() => loadSavedQuizViewMode());
+  const [readingFontScale, setReadingFontScale] = useState<ReadingFontScale>(() =>
+    loadSavedReadingFontScale(),
+  );
+  const isEnglishExamUi = Boolean(isCambridgeExam || isEnglishTrack || quiz.language === 'en');
   const stickyHeaderRef = React.useRef<HTMLDivElement | null>(null);
   const [stickyFloatTopPx, setStickyFloatTopPx] = useState<number>(84);
 
@@ -260,6 +277,14 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
       // ignore storage errors
     }
   }, [viewMode]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(READING_FONT_SCALE_STORAGE_KEY, readingFontScale);
+    } catch {
+      // ignore storage errors
+    }
+  }, [readingFontScale]);
 
   const { referenceNote } = parseQuizDescription(quiz.description);
   const activeQ = sessionQuestions[currentIndex];
@@ -809,7 +834,10 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
           '--quiz-float-top': `${stickyFloatTopPx}px`,
         } as React.CSSProperties
       }
-      className={`mx-auto max-w-7xl px-4 py-6 sm:px-6 ${isCambridgeExam ? 'cambridge-exam' : ''}`}
+      data-reading-size={isEnglishExamUi ? readingFontScale : undefined}
+      className={`mx-auto max-w-7xl px-4 py-6 sm:px-6 ${isCambridgeExam ? 'cambridge-exam' : ''} ${
+        isEnglishExamUi ? 'english-exam-screen' : ''
+      }`}
       onCopy={(e) => {
         if (mode === 'exam' && !isEditableTarget(e.target)) {
           e.preventDefault();
@@ -867,6 +895,40 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
                 },
               ]}
             />
+            {isEnglishExamUi && (
+              <div
+                role="group"
+                aria-label="Cỡ chữ đọc bài"
+                title="Chỉnh cỡ chữ đọc bài & câu hỏi"
+                className="inline-flex items-center rounded-xl border border-slate-200/90 bg-slate-100/80 p-0.5 dark:border-slate-700/80 dark:bg-slate-800/80"
+              >
+                {(
+                  [
+                    { id: 'sm', label: 'A-', title: 'Cỡ chữ nhỏ' },
+                    { id: 'md', label: 'A', title: 'Cỡ chữ vừa (mặc định)' },
+                    { id: 'lg', label: 'A+', title: 'Cỡ chữ lớn dễ đọc' },
+                  ] as const
+                ).map((opt) => {
+                  const active = readingFontScale === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      title={opt.title}
+                      aria-pressed={active}
+                      onClick={() => setReadingFontScale(opt.id)}
+                      className={`rounded-lg px-2 py-0.5 text-[11px] font-extrabold transition ${
+                        active
+                          ? 'bg-white text-teal-700 shadow-2xs dark:bg-slate-900 dark:text-teal-300'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <div className="rounded-xl bg-slate-100 px-2 py-1 text-[11px] font-bold text-slate-700 tabular-nums sm:px-3 sm:py-1.5 sm:text-xs dark:bg-slate-800 dark:text-slate-200">
                 <span className="hidden sm:inline">Đã làm: </span>

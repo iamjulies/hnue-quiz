@@ -50,6 +50,7 @@ interface PrintableResultSheetProps {
   includeExplanations: boolean;
   printFilterNote?: string;
   isCambridgeExam?: boolean;
+  isEnglishPrint?: boolean;
   items: PrintableResultItem[];
 }
 
@@ -105,16 +106,23 @@ export const PrintableResultSheet: React.FC<PrintableResultSheetProps> = ({
   includeExplanations,
   printFilterNote,
   isCambridgeExam = false,
+  isEnglishPrint = false,
   items,
 }) => {
   if (!visible || typeof document === 'undefined') return null;
+
+  const useEnglishPrint = Boolean(
+    isEnglishPrint || isCambridgeExam || resolveEffectiveStudyTrack() === 'english',
+  );
 
   const accuracyPct =
     totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
 
   return createPortal(
     <div
-      className={`print-result-sheet ${isCambridgeExam ? 'cambridge-exam' : ''} fixed top-0 -left-[9999px] opacity-0 pointer-events-none print:static print:left-0 print:opacity-100 print:block`}
+      className={`print-result-sheet ${isCambridgeExam ? 'cambridge-exam' : ''} ${
+        useEnglishPrint ? 'english-exam-print' : ''
+      } fixed top-0 -left-[9999px] opacity-0 pointer-events-none print:static print:left-0 print:opacity-100 print:block`}
     >
       {/* Header phiếu kết quả */}
       <header className="mb-5 border-b-2 border-black pb-3">

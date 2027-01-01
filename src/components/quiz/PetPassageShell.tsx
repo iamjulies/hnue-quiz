@@ -503,7 +503,7 @@ export const PetMergedGapFillPanel: React.FC<{
 
   if (block.kind === 'passage_gaps' && block.paragraphs) {
     return (
-      <div className="space-y-3 rounded-2xl border border-slate-200/90 bg-slate-50/75 p-4 text-sm leading-loose text-slate-800 dark:border-slate-800 dark:bg-slate-950/70 dark:text-slate-100">
+      <div className="cambridge-reading space-y-3 rounded-2xl border border-slate-200/90 bg-slate-50/75 p-4 text-sm leading-loose text-slate-800 dark:border-slate-800 dark:bg-slate-950/70 dark:text-slate-100">
         {block.paragraphs.map((para, pIdx) => (
           <p key={pIdx} className="leading-loose">
             {para.map((seg, sIdx) => renderInlineSegment(seg, `p-${pIdx}-s-${sIdx}`))}
@@ -526,7 +526,7 @@ export const PetMergedGapFillPanel: React.FC<{
           Điền trực tiếp vào từng ô trống
         </span>
       </div>
-      <div className="space-y-2.5 p-4 text-sm leading-relaxed text-slate-800 dark:text-slate-100">
+      <div className="cambridge-reading space-y-2.5 p-4 text-sm leading-relaxed text-slate-800 dark:text-slate-100">
         {(block.entries ?? []).map((entry) => {
           const isActive = entry.qIdx === currentIndex;
           return (

@@ -1236,6 +1236,7 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
             : undefined
         }
         isCambridgeExam={isEnglish}
+        isEnglishPrint={isEnglish}
         items={effectivePrintItems}
       />
     </div>

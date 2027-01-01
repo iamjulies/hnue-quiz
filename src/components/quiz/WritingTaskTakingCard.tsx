@@ -364,7 +364,7 @@ export const WritingTaskTakingCard: React.FC<WritingTaskTakingCardProps> = ({
                     </div>
                   )}
                 </div>
-                <div className="whitespace-pre-line p-4 text-sm leading-relaxed text-slate-800 dark:text-slate-100">
+                <div className="cambridge-reading whitespace-pre-line p-4 text-sm leading-relaxed text-slate-800 dark:text-slate-100">
                   {renderHighlightable('email-body', task.email.body)}
                 </div>
               </div>
@@ -412,7 +412,7 @@ export const WritingTaskTakingCard: React.FC<WritingTaskTakingCardProps> = ({
                       {renderHighlightable('article-title', task.article.title)}
                     </div>
                   </div>
-                  <div className="whitespace-pre-line p-4 text-sm leading-relaxed text-slate-800 dark:text-slate-100">
+                  <div className="cambridge-reading whitespace-pre-line p-4 text-sm leading-relaxed text-slate-800 dark:text-slate-100">
                     {renderHighlightable('article-body', task.article.noticeBody)}
                   </div>
                 </div>
@@ -438,7 +438,7 @@ export const WritingTaskTakingCard: React.FC<WritingTaskTakingCardProps> = ({
                 <div className="border-b border-indigo-100 bg-indigo-50/90 px-4 py-2.5 text-xs font-extrabold tracking-wide text-indigo-800 uppercase dark:border-indigo-900/60 dark:bg-indigo-950/50 dark:text-indigo-200">
                   Story Prompt (~100 words)
                 </div>
-                <div className="space-y-3 p-4 text-sm leading-relaxed text-slate-800 dark:text-slate-100">
+                <div className="cambridge-reading space-y-3 p-4 text-sm leading-relaxed text-slate-800 dark:text-slate-100">
                   <div className="text-xs font-medium text-slate-600 dark:text-slate-300">
                     {renderHighlightable('story-inst', task.story.instruction)}
                   </div>
@@ -531,7 +531,7 @@ export const WritingTaskTakingCard: React.FC<WritingTaskTakingCardProps> = ({
                   ? `${storyOpening || 'Start your story with the exact opening sentence...'}\n\nContinue your story (~90–120 words)...`
                   : 'Write an engaging Title on the first line...\n\nThen write your article (~90–120 words)...'
             }
-            className="min-h-[270px] w-full flex-1 resize-y rounded-2xl border border-slate-300 bg-white p-4 font-sans text-sm leading-relaxed text-slate-900 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+            className="writing-essay-textarea min-h-[270px] w-full flex-1 resize-y rounded-2xl border border-slate-300 bg-white p-4 text-sm leading-relaxed text-slate-900 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
           />
 
           {clipboardNotice && (

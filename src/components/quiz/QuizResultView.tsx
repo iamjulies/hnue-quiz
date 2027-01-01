@@ -73,6 +73,7 @@ interface QuizResultViewProps {
   userId?: string;
   mode: QuizMode;
   isCambridgeExam: boolean;
+  effectiveIsEnglishTrack?: boolean;
   isEducationPsychQuiz: boolean;
   isThptQuiz?: boolean;
   shortAnswerWeight?: number;
@@ -119,6 +120,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
   userId,
   mode,
   isCambridgeExam,
+  effectiveIsEnglishTrack = false,
   isEducationPsychQuiz,
   isThptQuiz = false,
   shortAnswerWeight = 1,
@@ -1488,6 +1490,7 @@ export const QuizResultView: React.FC<QuizResultViewProps> = ({
             : undefined
         }
         isCambridgeExam={isCambridgeExam}
+        isEnglishPrint={Boolean(effectiveIsEnglishTrack || isCambridgeExam || quiz.language === 'en')}
         items={effectivePrintItems}
       />
     </div>

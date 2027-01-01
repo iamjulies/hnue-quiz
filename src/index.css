@@ -314,6 +314,73 @@
   background-color: rgba(2, 6, 23, 0.7);
 }
 
+/* Eng Quiz / English exam clean Arial sans-serif typography on screen */
+.english-exam-screen,
+.english-exam-screen .cambridge-title,
+.english-exam-screen .cambridge-label,
+.english-exam-screen .cambridge-option,
+.english-exam-screen .cambridge-reading,
+.english-exam-screen .cambridge-question-text,
+.english-exam-screen .cambridge-explanation,
+.english-exam-screen textarea {
+  font-family: Arial, 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+.english-exam-screen .chem-prose blockquote,
+.english-exam-screen .chem-prose pre,
+.english-exam-screen .chem-prose code,
+.english-exam-screen .font-mono {
+  font-family: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace;
+}
+
+/* Adjustable Reading / Writing font scale in QuizTakingView (computer-based exam UX) */
+.english-exam-screen[data-reading-size='sm'] .cambridge-reading,
+.english-exam-screen[data-reading-size='sm'] .cambridge-question-text,
+.english-exam-screen[data-reading-size='sm'] .cambridge-option,
+.english-exam-screen[data-reading-size='sm'] .writing-essay-textarea {
+  font-size: 0.875rem;
+  line-height: 1.65;
+}
+
+.english-exam-screen[data-reading-size='md'] .cambridge-reading,
+.english-exam-screen[data-reading-size='md'] .cambridge-question-text,
+.english-exam-screen[data-reading-size='md'] .cambridge-option,
+.english-exam-screen[data-reading-size='md'] .writing-essay-textarea {
+  font-size: 0.96875rem;
+  line-height: 1.72;
+}
+
+.english-exam-screen[data-reading-size='lg'] .cambridge-reading,
+.english-exam-screen[data-reading-size='lg'] .cambridge-question-text,
+.english-exam-screen[data-reading-size='lg'] .cambridge-option,
+.english-exam-screen[data-reading-size='lg'] .writing-essay-textarea {
+  font-size: 1.09375rem;
+  line-height: 1.78;
+}
+
+/* Eng Quiz off-screen / screen-preview print sheet Arial override */
+.english-exam-print,
+.english-exam-print .cambridge-title,
+.english-exam-print .cambridge-label,
+.english-exam-print .cambridge-option,
+.english-exam-print .cambridge-reading,
+.english-exam-print .cambridge-question-text,
+.english-exam-print .cambridge-explanation,
+.english-exam-print .chem-prose,
+.english-exam-print .chem-prose p,
+.english-exam-print .chem-prose li,
+.english-exam-print td,
+.english-exam-print th {
+  font-family: Arial, Helvetica, 'Liberation Sans', sans-serif !important;
+}
+
+.english-exam-print .chem-prose pre,
+.english-exam-print .chem-prose code,
+.english-exam-print .chem-prose blockquote,
+.english-exam-print .font-mono {
+  font-family: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace !important;
+}
+
 /* Study notes headings, body, tables, blockquotes & badges (Times New Roman textbook style) */
 .study-note-prose,
 .study-note-prose h1,
@@ -824,6 +891,81 @@
     margin: 0.4rem 0 !important;
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+
+  /* Eng Quiz / English exam PDF: standard Arial 11pt typography (12-14pt bold headers) */
+  .print-exam-sheet.english-exam-print,
+  .print-result-sheet.english-exam-print {
+    font-family: Arial, Helvetica, 'Liberation Sans', sans-serif !important;
+    font-size: 11pt !important;
+    line-height: 1.55 !important;
+  }
+
+  .print-exam-sheet.english-exam-print .cambridge-title,
+  .print-exam-sheet.english-exam-print .cambridge-label,
+  .print-exam-sheet.english-exam-print .cambridge-option,
+  .print-exam-sheet.english-exam-print .cambridge-reading,
+  .print-exam-sheet.english-exam-print .cambridge-question-text,
+  .print-exam-sheet.english-exam-print .cambridge-explanation,
+  .print-exam-sheet.english-exam-print .chem-prose,
+  .print-exam-sheet.english-exam-print .chem-prose p,
+  .print-exam-sheet.english-exam-print .chem-prose li,
+  .print-exam-sheet.english-exam-print td,
+  .print-exam-sheet.english-exam-print th,
+  .print-result-sheet.english-exam-print .cambridge-title,
+  .print-result-sheet.english-exam-print .cambridge-label,
+  .print-result-sheet.english-exam-print .cambridge-option,
+  .print-result-sheet.english-exam-print .cambridge-reading,
+  .print-result-sheet.english-exam-print .cambridge-question-text,
+  .print-result-sheet.english-exam-print .cambridge-explanation,
+  .print-result-sheet.english-exam-print .chem-prose,
+  .print-result-sheet.english-exam-print .chem-prose p,
+  .print-result-sheet.english-exam-print .chem-prose li,
+  .print-result-sheet.english-exam-print td,
+  .print-result-sheet.english-exam-print th {
+    font-family: Arial, Helvetica, 'Liberation Sans', sans-serif !important;
+  }
+
+  .print-exam-sheet.english-exam-print .cambridge-reading,
+  .print-exam-sheet.english-exam-print .cambridge-question-text,
+  .print-exam-sheet.english-exam-print .cambridge-option,
+  .print-exam-sheet.english-exam-print .cambridge-explanation,
+  .print-exam-sheet.english-exam-print .chem-prose p,
+  .print-exam-sheet.english-exam-print .chem-prose li,
+  .print-result-sheet.english-exam-print .cambridge-reading,
+  .print-result-sheet.english-exam-print .cambridge-question-text,
+  .print-result-sheet.english-exam-print .cambridge-option,
+  .print-result-sheet.english-exam-print .cambridge-explanation,
+  .print-result-sheet.english-exam-print .chem-prose p,
+  .print-result-sheet.english-exam-print .chem-prose li {
+    font-size: 11pt;
+    line-height: 1.55 !important;
+  }
+
+  .print-exam-sheet.english-exam-print h1.cambridge-title,
+  .print-result-sheet.english-exam-print h1.cambridge-title {
+    font-size: 14pt !important;
+    font-weight: 700 !important;
+    line-height: 1.35 !important;
+  }
+
+  .print-exam-sheet.english-exam-print h2.cambridge-title,
+  .print-exam-sheet.english-exam-print .english-part-heading,
+  .print-result-sheet.english-exam-print h2.cambridge-title {
+    font-size: 12pt !important;
+    font-weight: 700 !important;
+    line-height: 1.4 !important;
+  }
+
+  .print-exam-sheet.english-exam-print .chem-prose pre,
+  .print-exam-sheet.english-exam-print .chem-prose code,
+  .print-exam-sheet.english-exam-print .chem-prose blockquote,
+  .print-exam-sheet.english-exam-print .font-mono,
+  .print-result-sheet.english-exam-print .chem-prose pre,
+  .print-result-sheet.english-exam-print .chem-prose code,
+  .print-result-sheet.english-exam-print .chem-prose blockquote,
+  .print-result-sheet.english-exam-print .font-mono {
+    font-family: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace !important;
   }
 
   .print-exam-sheet .katex,

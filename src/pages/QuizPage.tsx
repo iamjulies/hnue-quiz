@@ -200,6 +200,7 @@ export const QuizPage: React.FC = () => {
         userId={c.user?.id}
         mode={c.mode}
         isCambridgeExam={c.isCambridgeExam}
+        effectiveIsEnglishTrack={c.effectiveIsEnglishTrack}
         isEducationPsychQuiz={c.isEducationPsychQuiz}
         isThptQuiz={c.isThptQuiz}
         shortAnswerWeight={c.activeShortAnswerWeight}
@@ -246,6 +247,7 @@ export const QuizPage: React.FC = () => {
       mode={c.mode}
       canReport={Boolean(c.user)}
       isCambridgeExam={c.isCambridgeExam}
+      isEnglishTrack={c.effectiveIsEnglishTrack}
       isEducationPsychQuiz={c.isEducationPsychQuiz}
       isMatrixTheoryQuiz={c.isMatrixTheoryQuiz}
       isThptMathQuiz={c.isThptMathQuiz}
