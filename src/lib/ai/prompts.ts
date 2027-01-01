@@ -1091,6 +1091,8 @@ export interface ConvertRawQuizPromptParams {
   language?: QuizLanguage;
   hasAnswers: boolean;
   explanationMode: 'generate' | 'keep_existing';
+  attachedFileNames?: string[];
+  hasAudioAttached?: boolean;
 }
 
 export function buildConvertRawQuizPrompt(params: ConvertRawQuizPromptParams): string {
@@ -1100,6 +1102,10 @@ export function buildConvertRawQuizPrompt(params: ConvertRawQuizPromptParams): s
     courseCode: params.courseCode,
     courseCategory: params.courseCategory,
   });
+  const isEnglishContext =
+    profile === 'english' ||
+    language === 'en' ||
+    /^(?:ENG|PET|TOEIC|VSTEP|IELTS)/i.test((params.courseCode || '').trim());
   const isMatrixCourse = isMatrixCourseContext({
     courseName: params.courseName,
     courseCode: params.courseCode,
@@ -1118,11 +1124,40 @@ export function buildConvertRawQuizPrompt(params: ConvertRawQuizPromptParams): s
     subjectHints.push(
       '- MÔN TOÁN / THỐNG KÊ / TIN HỌC: Chuyển toàn bộ công thức, phân số, tích phân, ký hiệu xác suất sang LaTeX chuẩn trong $...$ hoặc $$...$$; khi dùng môi trường nhiều dòng (\\begin{pmatrix}, \\begin{bmatrix}, \\begin{cases}...) trong chuỗi JSON, dấu xuống dòng bên trong BẮT BUỘC viết 4 gạch chéo \\\\\\\\ (để sau JSON.parse() còn lại \\\\).',
     );
+  } else if (isEnglishContext) {
+    subjectHints.push(
+      '- MÔN TIẾNG ANH / CAMBRIDGE B1 PET / TOEIC / VSTEP / IELTS: Giữ nguyên văn tiếng Anh ở "passage", "content", "options" (tuyệt đối không tự dịch đề gốc sang tiếng Việt).',
+      '- CHUẨN ĐỀ CAMBRIDGE B1 PET ĐẦY ĐỦ 3 KỸ NĂNG (áp dụng đúng khi gặp đề Reading / Writing / Listening):',
+      '  • PET READING (6 Part):',
+      '    - Part 1 (Biển báo / Tin nhắn / Email ngắn): "question_type": "mcq", ĐÚNG 3 lựa chọn A–C ("options" 3 phần tử), nội dung biển báo/nhãn/email/SMS đưa vào "passage" riêng từng câu.',
+      '    - Part 2 (Matching 5 người – 8 mô tả A–H): "question_type": "mcq", mảng "options" có 8 phần tử ["A","B","C","D","E","F","G","H"] (hoặc tiêu đề ngắn của 8 mục A–H); gán NGUYÊN VĂN 8 đoạn mô tả A–H vào "passage" GIỐNG HỆT NHAU cho cả 5 câu, còn nhu cầu từng người vào "content".',
+      '    - Part 3 (Đọc hiểu 4 lựa chọn): "question_type": "mcq", 4 phương án A–D, các câu trong bài dùng CHUNG 1 "passage" giống hệt nhau.',
+      '    - Part 4 (Gapped Text — Điền câu vào đoạn văn): "question_type": "mcq", mảng "options" 8 phần tử tương ứng 8 câu A–H, các câu dùng CHUNG 1 "passage" bài đọc có đánh số chỗ trống (16), (17)...',
+      '    - Part 5 (4-option Multiple-Choice Cloze): "question_type": "mcq", 4 lựa chọn, các câu dùng CHUNG 1 "passage" bài đọc có chỗ trống đánh số.',
+      '    - Part 6 (Open Cloze — Điền 1 từ): "question_type": "short_answer", "options": [], "short_answers": ["<1 từ>"], các câu dùng CHUNG 1 "passage" bài đọc có chỗ trống đánh số.',
+      '  • PET WRITING (2 Part): Dùng "question_type": "writing", "options": [], "correct_index": 0:',
+      '    - Part 1 (Email bắt buộc): Đặt marker <!--PET_WRITING:{"part":"part1_email"}--> ở đầu "passage", theo sau là toàn văn email đề bài và đủ 4 ghi chú gợi ý (Notes).',
+      '    - Part 2 (Tự chọn Article / Story): Đặt <!--PET_WRITING:{"part":"part2_choice"}--> ở đầu "passage" và giữ cả 2 đề Article + Story (có nguyên văn opening sentence) để thí sinh tự chọn viết 1 trong 2 (nếu đề gốc chỉ có 1 bài lẻ thì dùng "part2_article" hoặc "part2_story").',
+      '    - Nếu đề chưa có bài mẫu và đang bật sinh giải thích, viết 1 bài mẫu B1 (~100 từ) vào "explanation".',
+      '  • PET LISTENING (4 Part — từ transcript văn bản HOẶC nghe trực tiếp file Audio đính kèm):',
+      '    - Xuất block markdown ```audio\\nurl: \\ntitle: ...\\nmaxPlays: 2\\ntranscript: |\\n  Narrator: ...\\n  Man: ...\\n  Woman: ...\\n``` vào "passage" GIỐNG HỆT NHAU cho các câu dùng chung 1 đoạn băng/Part (hoặc từng câu nếu file nghe tách lẻ từng câu).',
+      '    - KHI NGHE FILE AUDIO ĐÍNH KÈM: Bắt buộc nghe hết file, chép nguyên văn lời thoại vào `transcript` kèm nhãn người nói (`Narrator:`, `Man:`, `Woman:`, `Speaker A:`, `Speaker B:`), câu dẫn ngữ cảnh và `[pause Xs]` nếu có; đồng thời giữ nguyên hoặc trích đúng câu hỏi/phương án tương ứng vào từng object câu.',
+      '    - Listening Part 1 (Chọn tranh A–C): "question_type": "mcq" 3 lựa chọn; nếu câu dựa trên tranh minh họa trong đề mà chưa có ảnh tách rời, bắt buộc thêm `"needs_image": true`, `"image_hint": "Mô tả 3 tranh A/B/C"` và `"option_image_prompts": ["English line-art description for A", "for B", "for C"]` (hoặc vẽ SVG line-art trong "options" nếu là đồng hồ/lịch/thời tiết/vé đơn giản).',
+      '    - Listening Part 2 & Part 4: "question_type": "mcq" 3 lựa chọn A–C.',
+      '    - Listening Part 3 (Điền ghi chú / biểu mẫu): "question_type": "short_answer", "options": [], "short_answers": ["<từ/số nghe được>"], đặt CHUNG trong "passage" cả block ```audio ... ``` lẫn toàn bộ nội dung bảng/biểu mẫu ghi chú có chỗ trống `_______`.',
+    );
   } else {
     subjectHints.push(
       '- CÔNG THỨC: Nếu đề gốc có công thức Toán viết bằng $...$, nếu có công thức Hóa học viết bằng $\\ce{...}$.',
     );
   }
+
+  const audioNoteLines =
+    params.hasAudioAttached || (params.attachedFileNames || []).some((n) => /\.(mp3|wav|m4a|ogg|webm)$/i.test(n))
+      ? [
+          `- TỆP ÂM THANH ĐÍNH KÈM (${(params.attachedFileNames || []).join(', ') || 'Audio'}): Hãy nghe kỹ toàn bộ file âm thanh từ đầu đến cuối, chép đúng Transcript vào block \`\`\`audio ... \`\`\` trong "passage" theo đúng từng Part/câu và đối chiếu khớp với đề/đáp án kèm theo (nếu có).`,
+        ]
+      : [];
 
   const lines = [
     `VAI TRÒ: Bạn là Chuyên gia số hóa đề thi cho hệ thống HNUE Quiz (Học phần: ${courseLabel}${params.courseCode ? ` — ${params.courseCode}` : ''}, Ngôn ngữ: ${language === 'en' ? 'Tiếng Anh học thuật (EN)' : 'Tiếng Việt (VI)'}).`,
@@ -1143,20 +1178,23 @@ export function buildConvertRawQuizPrompt(params: ConvertRawQuizPromptParams): s
       : '- GIẢI THÍCH ("explanation"): CHỈ giữ lại lời giải thích đã có sẵn trong đề gốc; nếu câu nào không có lời giải thì để "explanation": "".',
     '- CẤM GẮN CHỮ CÁI ĐÁP ÁN TRONG "explanation" (với "mcq" và "multi_select"): TUYỆT ĐỐI CẤM nhắc chữ cái vị trí (A, B, C, D, phương án A/B/C/D, đáp án C/D, câu A/B) trong "explanation", vì hệ thống sẽ đảo ngẫu nhiên thứ tự phương án khi thi. Bắt buộc giải thích trực tiếp bằng nội dung/thuật ngữ cốt lõi của phương án đúng và chỉ rõ vì sao nội dung nhiễu sai (CHỈ giữ ký hiệu a)–d) cho dạng "true_false" và (1)–(k) cho các nhận định cố định nằm trong đề bài "content").',
     ...subjectHints,
+    ...audioNoteLines,
     '- CHUẨN ESCAPE JSON: Trong chuỗi JSON, MỌI dấu gạch chéo ngược của LaTeX (\\\\frac, \\\\ce, \\\\text, \\\\nu, \\\\rightarrow, \\\\beta, \\\\alpha, \\\\sigma, \\\\{, \\\\}...) đều BẮT BUỘC escape thành \\\\ (2 gạch chéo) và xuống dòng trong chuỗi dùng \\n (KHÔNG xuống dòng vật lý bên trong chuỗi JSON) để JSON.parse() chạy sạch không lỗi.',
     '',
-    'TỰ ĐỘNG PHÂN LOẠI ĐỦ 5 DẠNG CÂU HỎI CHUẨN (SCHEMA MẪU — thêm 2 trường tùy chọn "needs_image": true, "image_hint": "..." nếu câu có hình gốc):',
-    '1) Trắc nghiệm 4 lựa chọn ("question_type": "mcq"):',
+    'TỰ ĐỘNG PHÂN LOẠI ĐỦ 6 DẠNG CÂU HỎI CHUẨN (SCHEMA MẪU — thêm 2 trường tùy chọn "needs_image": true, "image_hint": "..." nếu câu có hình gốc):',
+    '1) Trắc nghiệm 3, 4 hoặc 8 lựa chọn ("question_type": "mcq" — PET Part 1/Listening dùng 3 options A–C; PET Matching/Gapped Text dùng 8 options A–H):',
     '   {"question_type":"mcq","passage":"","content":"...","options":["...","...","...","..."],"explanation":"...","correct_index":0,"difficulty":"medium","needs_image":false,"image_hint":""}',
-    '   (Hoặc khi câu có hình từ đề gốc: {"question_type":"mcq","passage":"","content":"Cho hàm số $y=f(x)$ có đồ thị như hình vẽ...","options":["...","...","...","..."],"explanation":"...","correct_index":0,"difficulty":"medium","needs_image":true,"image_hint":"Đồ thị hàm số y=f(x) ở Câu 12"})',
+    '   (Nếu là câu chọn tranh Listening Part 1 cần AI vẽ lại: thêm "option_image_prompts":["English prompt for A","for B","for C"]; hoặc nếu đề có hình gốc: "needs_image":true,"image_hint":"Đồ thị/tranh...")',
     '2) Chọn nhiều đáp án đúng ("question_type": "multi_select" — khi đề yêu cầu chọn nhiều đáp án / từ 2 đáp án đúng trở lên trong 4–6 phương án):',
     '   {"question_type":"multi_select","passage":"","content":"...","options":["...","...","...","..."],"explanation":"...","correct_indices":[0,2],"difficulty":"medium","needs_image":false,"image_hint":""}',
     '3) Đúng / Sai nhiều ý ("question_type": "true_false" — tách chuẩn 4 ý a, b, c, d hoặc K ý a..j vào mảng "options"):',
     '   {"question_type":"true_false","passage":"","content":"Câu dẫn chung...","options":["Mệnh đề ý a","Mệnh đề ý b","Mệnh đề ý c","Mệnh đề ý d"],"explanation":"...","tf_answers":[true,false,true,false],"correct_index":0,"difficulty":"medium","needs_image":false,"image_hint":""}',
-    `4) Trả lời ngắn / Điền số ("question_type": "short_answer" — đáp số gọn tối đa 4 ký tự, ${language === 'en' ? 'dùng dấu chấm thập phân VD "1.5"' : 'dùng dấu phẩy thập phân VD "1,5"'}):`,
+    `4) Trả lời ngắn / Điền từ / Điền số ("question_type": "short_answer" — PET Part 6 / Listening Part 3 điền 1–2 từ hoặc số; Toán/Lý/Hóa ${language === 'en' ? 'dùng dấu chấm thập phân VD "1.5"' : 'dùng dấu phẩy thập phân VD "1,5"'}):`,
     `   {"question_type":"short_answer","passage":"","content":"...","options":[],"explanation":"...","short_answers":["${language === 'en' ? '1.5' : '1,5'}"],"correct_index":0,"difficulty":"medium","needs_image":false,"image_hint":""}`,
     '5) Ghép nối / Dropdown ("question_type": "dropdown_match" — các ý con trong cùng 1 câu BẮT BUỘC dùng CHUNG MỘT ngân hàng "choices" giống hệt nhau):',
     '   {"question_type":"dropdown_match","passage":"","content":"...","options":[],"explanation":"...","match_items":[{"label":"Ý a","choices":["Lựa chọn 1","Lựa chọn 2","Lựa chọn 3"],"answer":"Lựa chọn 1"},{"label":"Ý b","choices":["Lựa chọn 1","Lựa chọn 2","Lựa chọn 3"],"answer":"Lựa chọn 2"}],"correct_index":0,"difficulty":"medium","needs_image":false,"image_hint":""}',
+    '6) Tự luận / Viết bài Writing ("question_type": "writing" — PET Writing Part 1 Email & Part 2 Article/Story):',
+    '   {"question_type":"writing","passage":"<!--PET_WRITING:{\\"part\\":\\"part1_email\\"}-->\\nRead this email from...\\n\\nNotes:\\n1. ...","content":"Write an email using all the notes (about 100 words).","options":[],"explanation":"Sample B1+ response...","correct_index":0,"difficulty":"medium"}',
     '',
     '=== DÁN TOÀN BỘ NỘI DUNG ĐỀ CÓ SẴN VÀO ĐÂY ===',
   ];

@@ -29,9 +29,16 @@ import type {
 } from '../../types/database';
 
 export const MAX_FILES = 5;
-export const MAX_FILE_SIZE_BYTES = 8 * 1024 * 1024; // 8MB / tệp
-export const MAX_TOTAL_SIZE_BYTES = 15 * 1024 * 1024; // 15MB tổng dung lượng
+export const MAX_FILE_SIZE_BYTES = 8 * 1024 * 1024; // 8MB / tệp (PDF / Ảnh / DOCX)
+export const MAX_AUDIO_FILE_SIZE_BYTES = 25 * 1024 * 1024; // 25MB / tệp âm thanh
+export const MAX_TOTAL_SIZE_BYTES = 25 * 1024 * 1024; // 25MB tổng dung lượng
 export const EDGE_BINARY_LIMIT_BYTES = 6 * 1024 * 1024; // ~6MB payload Edge Function chung
+export const GEMINI_INLINE_BINARY_LIMIT_BYTES = Math.floor(14.5 * 1024 * 1024); // ~14.5MB inline (~20MB base64 JSON)
+
+export function isAudioUploadedItem(file: { name?: string; mimeType?: string }): boolean {
+  if (file.mimeType && file.mimeType.toLowerCase().startsWith('audio/')) return true;
+  return /\.(mp3|wav|m4a|ogg|webm)$/i.test(file.name || '');
+}
 
 export const CREATE_PREFS_KEY = 'hnue-create-prefs';
 export const RECENT_COURSES_KEY = 'hnue-recent-courses';

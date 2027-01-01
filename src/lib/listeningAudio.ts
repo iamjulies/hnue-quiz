@@ -1,4 +1,5 @@
 import type { DraftQuestion } from '../types/database';
+import { transcribeAudioWithPersonalGemini } from './ai/client';
 import { cfMedia, cfTts, isCfPrimaryActive } from './cfDataApi';
 import { supabase } from './supabase';
 
@@ -286,7 +287,7 @@ export function findPendingListeningGroups(
   return Array.from(groupsByPassage.values());
 }
 
-const MAX_AUDIO_UPLOAD_BYTES = 15 * 1024 * 1024;
+const MAX_AUDIO_UPLOAD_BYTES = 25 * 1024 * 1024;
 const ALLOWED_AUDIO_EXT_SET = new Set(['mp3', 'wav', 'ogg', 'm4a', 'webm']);
 
 export async function uploadListeningAudioFile(
@@ -305,7 +306,7 @@ export async function uploadListeningAudioFile(
     throw new Error('File âm thanh rỗng.');
   }
   if (file.size > MAX_AUDIO_UPLOAD_BYTES) {
-    throw new Error('File âm thanh quá lớn (tối đa 15MB).');
+    throw new Error('File âm thanh quá lớn (tối đa 25MB).');
   }
 
   const finalExt = ALLOWED_AUDIO_EXT_SET.has(ext) ? ext : 'mp3';
@@ -346,4 +347,40 @@ export async function generateListeningAudioWithAzure(params: {
   voice?: string;
 }) {
   return await cfTts.generateListeningAudio(params);
+}
+
+export async function transcribeListeningAudioWithAI(params: {
+  file?: File | null;
+  audioUrl?: string;
+  preferredModel?: string;
+}): Promise<{ transcript: string; model: string }> {
+  let blob: Blob | null = params.file ?? null;
+  let fileName = params.file?.name || 'listening.mp3';
+
+  if (!blob) {
+    const url = (params.audioUrl || '').trim();
+    if (!url) {
+      throw new Error('Hãy chọn file âm thanh hoặc nhập URL audio trước khi chép Transcript.');
+    }
+    let res: Response;
+    try {
+      res = await fetch(url);
+    } catch {
+      throw new Error(
+        'Không thể tải trực tiếp file audio từ URL (CORS hoặc lỗi mạng). Hãy chọn tải file từ máy để AI chép Transcript.',
+      );
+    }
+    if (!res.ok) {
+      throw new Error(`Không tải được audio từ URL (HTTP ${res.status}).`);
+    }
+    blob = await res.blob();
+    const tail = url.split('?')[0].split('/').pop();
+    if (tail) fileName = tail;
+  }
+
+  return await transcribeAudioWithPersonalGemini({
+    blob,
+    fileName,
+    preferredModel: params.preferredModel,
+  });
 }

@@ -55,6 +55,7 @@ import {
 import type { Difficulty, QuizFormat, QuizLanguage } from '../../types/database';
 import {
   formatBytes,
+  isAudioUploadedItem,
   MAX_FILES,
   type UploadedFileItem,
 } from './quizDraftHelpers';
@@ -290,7 +291,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
   }, [activeCertId, englishParts]);
 
   const isMatrixTheoryCourse = isMatrixTheoryCourseContext({ courseCode, courseName });
-  const isConvertMode = activeTab === 'prompt' && promptMode === 'convert';
+  const isConvertMode = (activeTab === 'prompt' || activeTab === 'ai') && promptMode === 'convert';
   const hasBatches =
     !isConvertMode && promptBatches.length > 1 && batchPrompts.length === promptBatches.length;
   const safeBatchIdx = hasBatches ? Math.min(activeBatchIdx, promptBatches.length - 1) : 0;
@@ -360,7 +361,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
 
       {(activeTab === 'ai' || activeTab === 'prompt') && (
         <div className="space-y-4">
-          {activeTab === 'prompt' && setPromptMode && (
+          {setPromptMode && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50/90 p-2.5 dark:border-slate-800 dark:bg-slate-950/70">
               <LiquidSegmentedTabs
                 value={promptMode}
@@ -394,7 +395,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                     Chuyển đổi đề thô có sẵn sang JSON chuẩn HNUE Quiz
                   </h3>
                   <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                    AI sẽ tự phân loại đủ 5 dạng (Trắc nghiệm, Nhiều Đ/A, Đúng/Sai, Trả lời ngắn, Dropdown) và giữ đủ 100% số câu.
+                    AI sẽ tự phân loại đủ 6 dạng (MCQ 3/4/8 lựa chọn, Nhiều Đ/A, Đúng/Sai, Trả lời ngắn, Dropdown, PET Writing) &amp; cấu trúc PET Reading / Listening Audio.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
@@ -1616,30 +1617,33 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
           })()}
             </div>
           </div>
+          </>
+          )}
 
+          {(!isConvertMode || activeTab === 'ai') && (
           <div className={`grid gap-4 ${activeTab === 'ai' ? 'lg:grid-cols-2' : ''}`}>
             {activeTab === 'ai' && (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400">
-                  Tải lên tài liệu (PDF slide, DOCX, TXT, hoặc ảnh đề thi)
+                  Tải lên tài liệu / Audio (PDF, DOCX, TXT, Ảnh hoặc MP3/WAV/M4A)
                 </label>
                 <span className="text-[11px] font-semibold text-slate-400">
-                  {uploadedFiles.length}/{MAX_FILES} tệp • {formatBytes(totalUploadedSize)}/15 MB
+                  {uploadedFiles.length}/{MAX_FILES} tệp • {formatBytes(totalUploadedSize)}/25 MB
                 </span>
               </div>
               <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-5 text-center transition hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-950">
                 <FileUp className="mb-2 h-7 w-7 text-indigo-500" />
                 <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                  Bấm chọn nhiều tệp PDF / DOCX / TXT / Ảnh cùng lúc
+                  Bấm chọn tệp PDF / DOCX / TXT / Ảnh / Audio (.mp3, .wav, .m4a)
                 </span>
                 <span className="mt-1 text-[11px] text-slate-400">
-                  Tối đa {MAX_FILES} tệp • 8MB/tệp • Tổng 15MB (AI chung khuyến nghị ≤ 6MB)
+                  Tối đa {MAX_FILES} tệp • 8MB/tệp tài liệu, 25MB/Audio (Gemini inline tối ưu ≤ 14.5MB)
                 </span>
                 <input
                   type="file"
                   multiple
-                  accept=".pdf,.docx,.txt,.md,image/*"
+                  accept=".pdf,.docx,.txt,.md,.mp3,.wav,.m4a,.ogg,.webm,image/*,audio/*"
                   onChange={onFileUpload}
                   className="hidden"
                 />
@@ -1653,7 +1657,11 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                       className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-950"
                     >
                       <div className="flex min-w-0 items-center gap-2">
-                        <FileText className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+                        {isAudioUploadedItem(f) ? (
+                          <Headphones className="h-3.5 w-3.5 shrink-0 text-teal-600 dark:text-teal-400" />
+                        ) : (
+                          <FileText className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+                        )}
                         <span className="truncate font-medium text-slate-700 dark:text-slate-200">
                           {f.name}
                         </span>
@@ -1678,9 +1686,9 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                 <div className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>
-                    Tổng tệp PDF/Ảnh đang là <strong>{formatBytes(totalBinarySize)}</strong> (vượt
+                    Tổng tệp đính kèm đang là <strong>{formatBytes(totalBinarySize)}</strong> (vượt
                     ngưỡng ~6MB của Edge Function chung). Hãy xóa bớt tệp, nhập Key cá nhân trong
-                    Cài đặt (hỗ trợ tới 15MB) hoặc dùng tab Copy Prompt.
+                    Cài đặt (hỗ trợ tới 14.5MB inline) hoặc dùng tab Copy Prompt.
                   </span>
                 </div>
               )}
@@ -1690,19 +1698,24 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-400">
                   {activeTab === 'ai'
-                    ? 'Hoặc dán nội dung giáo trình / đề cương vào đây'
+                    ? isConvertMode
+                      ? 'Dán toàn bộ nội dung đề có sẵn / Transcript muốn chuyển đổi'
+                      : 'Hoặc dán nội dung giáo trình / đề cương vào đây'
                     : 'Dán nội dung giáo trình / đề cương để nhúng thẳng vào Prompt (tùy chọn)'}
                 </label>
                 <textarea
                   rows={5}
                   value={sourceText}
                   onChange={(e) => setSourceText(e.target.value)}
-                  placeholder="Dán đoạn lý thuyết, phương trình phản ứng hoặc nội dung bài giảng..."
+                  placeholder={
+                    isConvertMode
+                      ? 'Dán nguyên văn đề thi, bài đọc/nghe/viết có sẵn và đáp án (nếu có)...'
+                      : 'Dán đoạn lý thuyết, phương trình phản ứng hoặc nội dung bài giảng...'
+                  }
                   className="w-full rounded-2xl border border-slate-300 bg-slate-50 p-3 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
                 />
               </div>
             </div>
-            </>
           )}
 
           {!isConvertMode && totalRequestedQuestions >= 50 && (
@@ -1848,7 +1861,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-indigo-200/60 pt-2.5 text-[11px] text-slate-600 dark:border-indigo-900/40 dark:text-slate-300">
                       <span>
                         {personalKeyPresent
-                          ? 'Đang dùng Gemini API Key cá nhân (hỗ trợ đọc PDF & Ảnh tới 15MB).'
+                          ? 'Đang dùng Gemini API Key cá nhân (hỗ trợ đọc PDF, Ảnh & Audio .mp3/.wav tới 14.5MB inline).'
                           : 'Chưa có Gemini Key cá nhân. Hãy nhập trong Hồ sơ / Cài đặt, hoặc chuyển sang Azure AI.'}
                       </span>
                       {setGeminiModel && (
@@ -1876,7 +1889,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                     <div className="flex items-start gap-2 rounded-xl border border-amber-300/80 bg-amber-50 px-3 py-2 text-[11px] text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300">
                       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                       <span>
-                        Bạn đang đính kèm tệp PDF/Ảnh ({binaryFiles.map((f) => f.name).join(', ')}). Azure AI chỉ đọc văn bản (.docx/.txt/.md/text dán); hãy chọn <strong>Gemini API (Key cá nhân)</strong> hoặc <strong>Copy Prompt</strong> để xử lý PDF/Ảnh.
+                        Bạn đang đính kèm tệp PDF / Ảnh / Audio ({binaryFiles.map((f) => f.name).join(', ')}). Azure AI chỉ đọc văn bản (.docx/.txt/.md/text dán); hãy chọn <strong>Gemini API (Key cá nhân)</strong> hoặc <strong>Copy Prompt</strong> để xử lý trực tiếp file.
                       </span>
                     </div>
                   )}
@@ -1898,14 +1911,20 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                   {generating
                     ? aiBatchProgress
                       ? `Đang tạo lượt ${aiBatchProgress.current}/${aiBatchProgress.total} (${aiBatchProgress.label})... (${elapsedSeconds}s)`
-                      : `Đang phân tích tài liệu & soạn đề... (${elapsedSeconds}s)`
-                    : aiProvider === 'azure' && aiBatchCount > 1
-                      ? `Tạo ${totalRequestedQuestions} câu bằng Azure AI (chia ${aiBatchCount} lượt)`
-                      : totalRequestedQuestions > 25
-                        ? `Tạo ${totalRequestedQuestions} câu (chia ${Math.max(2, promptBatches.length)} lượt)`
-                        : aiProvider === 'azure'
-                          ? 'Tạo câu hỏi bằng Azure AI'
-                          : 'Tạo câu hỏi bằng Gemini AI'}
+                      : isConvertMode
+                        ? `Đang phân tích & chuyển đổi đề... (${elapsedSeconds}s)`
+                        : `Đang phân tích tài liệu & soạn đề... (${elapsedSeconds}s)`
+                    : isConvertMode
+                      ? aiProvider === 'azure'
+                        ? 'Chuyển đổi đề có sẵn bằng Azure AI'
+                        : 'Chuyển đổi đề có sẵn bằng Gemini AI'
+                      : aiProvider === 'azure' && aiBatchCount > 1
+                        ? `Tạo ${totalRequestedQuestions} câu bằng Azure AI (chia ${aiBatchCount} lượt)`
+                        : totalRequestedQuestions > 25
+                          ? `Tạo ${totalRequestedQuestions} câu (chia ${Math.max(2, promptBatches.length)} lượt)`
+                          : aiProvider === 'azure'
+                            ? 'Tạo câu hỏi bằng Azure AI'
+                            : 'Tạo câu hỏi bằng Gemini AI'}
                 </button>
               </div>
 
@@ -1941,7 +1960,7 @@ export const AiGeneratorPanel: React.FC<AiGeneratorPanelProps> = ({
                 <div className="flex items-start gap-2 rounded-xl border border-amber-300/70 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>
-                    Bạn đang đính kèm <strong>{binaryFiles.length} tệp PDF/Ảnh</strong> (
+                    Bạn đang đính kèm <strong>{binaryFiles.length} tệp (PDF / Ảnh / Audio)</strong> (
                     {binaryFiles.map((f) => f.name).join(', ')}). Khi dán Prompt sang Gemini /
                     ChatGPT web, nhớ <strong>kéo thả các tệp này</strong> vào khung chat để AI đọc
                     đúng tài liệu nhé!

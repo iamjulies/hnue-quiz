@@ -26,9 +26,11 @@ import {
 import {
   applyBatchToQuizParams,
   AZURE_BATCH_TARGET_SIZE,
+  buildConvertRawQuizPrompt,
   buildQuizSystemInstruction,
   planQuizBatches,
   resolveQuizFormatCounts,
+  type ConvertRawQuizPromptParams,
 } from './prompts';
 import { buildStudyNoteInstruction } from './summaryPrompts';
 
@@ -1580,4 +1582,204 @@ export async function generateWritingEvaluationJson(params: {
   throw new Error(
     'AUTH_OR_KEY_REQUIRED: Cần đăng nhập hoặc nhập Gemini API Key cá nhân trong Cài đặt để AI chấm bài Writing.',
   );
+}
+
+const GEMINI_INLINE_RAW_LIMIT_BYTES = Math.floor(14.5 * 1024 * 1024);
+
+function inferAudioMimeType(blob: Blob, fileName?: string): string {
+  if (blob.type && blob.type.startsWith('audio/')) {
+    return blob.type.split(';')[0].trim().toLowerCase();
+  }
+  const ext = (fileName?.split('.').pop() || '').toLowerCase();
+  if (ext === 'wav') return 'audio/wav';
+  if (ext === 'ogg') return 'audio/ogg';
+  if (ext === 'm4a') return 'audio/mp4';
+  if (ext === 'webm') return 'audio/webm';
+  return 'audio/mpeg';
+}
+
+function blobToBase64Raw(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const commaIdx = result.indexOf(',');
+      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error('Không thể đọc dữ liệu file âm thanh.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+export async function transcribeAudioWithPersonalGemini(params: {
+  blob: Blob;
+  fileName?: string;
+  preferredModel?: string;
+}): Promise<{ transcript: string; model: string }> {
+  const apiKey = sanitizeApiKey(getPersonalGeminiKey());
+  if (!apiKey || !isLikelyValidGeminiKey(apiKey)) {
+    throw new Error(
+      'Cần nhập Gemini API Key cá nhân trong Hồ sơ / Cài đặt để dùng AI nghe và chép Transcript từ file audio.',
+    );
+  }
+  if (!params.blob || params.blob.size === 0) {
+    throw new Error('File âm thanh rỗng.');
+  }
+  if (params.blob.size > GEMINI_INLINE_RAW_LIMIT_BYTES) {
+    const mb = (params.blob.size / (1024 * 1024)).toFixed(1);
+    throw new Error(
+      `File audio (${mb}MB) vượt ngưỡng ~14.5MB xử lý inline trực tiếp của Gemini API (file vẫn upload R2 tới 25MB). Hãy nén nhẹ bitrate xuống ~64–96 kbps hoặc cắt theo từng Part rồi thử lại.`,
+    );
+  }
+
+  const mimeType = inferAudioMimeType(params.blob, params.fileName);
+  const base64 = await blobToBase64Raw(params.blob);
+
+  const instruction = [
+    'You are an expert Cambridge / English exam audio transcriber.',
+    'Listen carefully to the ENTIRE audio recording from start to finish and transcribe it accurately.',
+    'FORMATTING RULES:',
+    '- Output ONLY the plain transcript text (NO JSON, NO markdown fences, NO extra commentary).',
+    '- Put each speaker turn on its own line with clear speaker labels such as `Narrator:`, `Man:`, `Woman:`, `Speaker A:`, `Speaker B:`, or actual role/name if clearer.',
+    '- Keep narrator introductions, question numbers (e.g. `Question 1. ...`), and context lines verbatim.',
+    '- Insert natural pause markers like `[pause 3s]` or `[pause 10s]` only where the recording clearly pauses between parts/questions.',
+    '- Preserve exact spelling of numbers, times, dates, prices, names, and addresses mentioned in the recording.',
+  ].join('\n');
+
+  const modelQueue =
+    params.preferredModel && params.preferredModel !== 'auto'
+      ? [params.preferredModel, ...GEMINI_MODELS.filter((m) => m !== params.preferredModel)]
+      : [...GEMINI_MODELS];
+
+  let lastError = 'Không thể kết nối tới Gemini API.';
+  for (const model of modelQueue) {
+    const urls = getGeminiGenerateContentUrls(apiKey, model);
+    let modelInvalidKeyErrors = 0;
+
+    for (let uIdx = 0; uIdx < urls.length; uIdx++) {
+      try {
+        const res = await fetch(urls[uIdx], {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  { text: instruction },
+                  { inline_data: { mime_type: mimeType, data: base64 } },
+                ],
+              },
+            ],
+            generationConfig: {
+              temperature: 0.1,
+              maxOutputTokens: 16384,
+            },
+          }),
+        });
+
+        if (!res.ok) {
+          const errBody = await res.text();
+          if (isInvalidApiKeyError(res.status, errBody) || res.status === 403) {
+            modelInvalidKeyErrors++;
+            if (uIdx < urls.length - 1) continue;
+            throw new Error(
+              'Gemini API Key cá nhân không hợp lệ hoặc đã hết hạn. Hãy kiểm tra lại trong Cài đặt.',
+            );
+          }
+          lastError = `Model ${model} lỗi (${res.status}): ${errBody.slice(0, 200)}`;
+          break;
+        }
+
+        const data = (await res.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (!text) {
+          lastError = `Model ${model} không trả về nội dung transcript.`;
+          break;
+        }
+
+        return { transcript: text, model };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (modelInvalidKeyErrors >= urls.length) throw err;
+        lastError = msg;
+      }
+    }
+  }
+
+  throw new Error(`Không thể chép Transcript tự động bằng Gemini. Chi tiết: ${lastError}`);
+}
+
+export async function convertRawQuizWithAI(
+  params: ConvertRawQuizPromptParams & {
+    textContent?: string;
+    files?: AttachedBinaryFile[];
+    aiProvider?: AiProviderMode;
+    azureModel?: string;
+    geminiModel?: string;
+  },
+): Promise<{
+  questions: DraftQuestion[];
+  source: 'personal-key' | 'azure-server';
+  model?: string;
+}> {
+  const personalKey = getPersonalGeminiKey();
+  const hasBinaryFiles = Boolean(params.files?.length);
+  const provider: AiProviderMode =
+    params.aiProvider || (hasBinaryFiles && personalKey ? 'gemini' : 'azure');
+  const convertPrompt = buildConvertRawQuizPrompt(params);
+
+  if (provider === 'azure') {
+    if (hasBinaryFiles) {
+      throw new Error(
+        'Azure AI Server chỉ xử lý văn bản (.docx/.txt/.md hoặc text dán). Để chuyển đổi từ file PDF, Ảnh hoặc Audio (.mp3/.wav/.m4a), hãy chọn "Gemini API (Key cá nhân)" hoặc tab Copy Prompt.',
+      );
+    }
+    const cleanSource = params.textContent?.trim();
+    if (!cleanSource) {
+      throw new Error('Vui lòng dán nội dung đề gốc hoặc tải lên tệp .docx/.txt/.md để chuyển đổi.');
+    }
+
+    const res = await cfAi.generateText({
+      instructions: `${convertPrompt}\n\nQUY TẮC JSON CHO API: Trả về duy nhất 1 object JSON có dạng {"questions":[...]}.`,
+      prompt: cleanSource,
+      mode: params.azureModel || 'auto',
+      taskType: 'complex',
+      maxOutputTokens: 16000,
+      jsonMode: true,
+    });
+
+    const parsed = parseQuestionsFromRawJson(res.text);
+    return {
+      questions: params.hasAnswers ? parsed : rebalanceMcqCorrectIndices(parsed),
+      source: 'azure-server',
+      model: res.modelUsed,
+    };
+  }
+
+  if (!personalKey) {
+    throw new Error(
+      'Cần nhập Gemini API Key cá nhân trong Cài đặt để AI đọc trực tiếp PDF / Ảnh / Audio, hoặc chuyển sang Azure AI cho văn bản.',
+    );
+  }
+
+  const { text, model } = await runPersonalGeminiJsonRequest({
+    rawApiKey: personalKey,
+    instruction: convertPrompt,
+    textContent: params.textContent,
+    files: params.files,
+    responseSchema: GEMINI_RESPONSE_SCHEMA,
+    emptyResultError: 'Model {model} không trả về kết quả chuyển đổi đề.',
+    maxOutputTokens: 65536,
+    preferredModel: params.geminiModel,
+  });
+
+  const parsed = parseQuestionsFromRawJson(text);
+  return {
+    questions: params.hasAnswers ? parsed : rebalanceMcqCorrectIndices(parsed),
+    source: 'personal-key',
+    model,
+  };
 }

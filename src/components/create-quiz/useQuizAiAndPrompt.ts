@@ -6,6 +6,7 @@ import {
   AZURE_BATCH_TARGET_SIZE,
   buildConvertRawQuizPrompt,
   buildCopyPastePrompt,
+  convertRawQuizWithAI,
   DEFAULT_ENGLISH_PARTS,
   DEFAULT_GRAMMAR_ENGLISH_PARTS,
   DEFAULT_IELTS_ENGLISH_PARTS,
@@ -48,6 +49,8 @@ import { parseUploadedSourceFiles } from './quizAiSourceHelpers';
 import {
   EDGE_BINARY_LIMIT_BYTES,
   formatBytes,
+  GEMINI_INLINE_BINARY_LIMIT_BYTES,
+  isAudioUploadedItem,
   MAX_FILES,
   type UploadedFileItem,
 } from './quizDraftHelpers';
@@ -379,13 +382,18 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
   const handleGenerateAI = async () => {
     setError('');
     setAiStatus('');
-    if (!combinedTextContent.trim() && binaryFiles.length === 0 && !topic.trim()) {
-      setError('Hãy nhập chủ đề, dán tài liệu hoặc tải tệp PDF/DOCX lên để AI tạo đề.');
+    const isConvertAction = promptMode === 'convert';
+    if (!combinedTextContent.trim() && binaryFiles.length === 0 && (isConvertAction || !topic.trim())) {
+      setError(
+        isConvertAction
+          ? 'Hãy dán nội dung đề có sẵn hoặc tải tệp PDF/Ảnh/Audio (.mp3/.wav/.m4a) lên để AI chuyển đổi sang JSON.'
+          : 'Hãy nhập chủ đề, dán tài liệu hoặc tải tệp PDF/DOCX/Ảnh/Audio lên để AI tạo đề.',
+      );
       return;
     }
     if (aiProvider === 'azure' && binaryFiles.length > 0) {
       setError(
-        'Azure AI Server hiện chỉ xử lý nội dung văn bản (DOCX, TXT/MD hoặc text dán). Để AI đọc trực tiếp tệp PDF/Ảnh, hãy chuyển sang "Gemini API Key cá nhân" hoặc dùng tab Copy Prompt.',
+        'Azure AI Server hiện chỉ xử lý nội dung văn bản (DOCX, TXT/MD hoặc text dán). Để AI đọc trực tiếp tệp PDF / Ảnh / Audio (.mp3/.wav/.m4a), hãy chuyển sang "Gemini API Key cá nhân" hoặc dùng tab Copy Prompt.',
       );
       return;
     }
@@ -395,9 +403,15 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
       );
       return;
     }
+    if (aiProvider === 'gemini' && totalBinarySize > GEMINI_INLINE_BINARY_LIMIT_BYTES) {
+      setError(
+        `Tổng dung lượng tệp PDF/Ảnh/Audio (${formatBytes(totalBinarySize)}) đang vượt ngưỡng ~14.5MB xử lý inline trực tiếp của Gemini API. Hãy nén nhẹ hoặc chia nhỏ tệp theo từng Part, hoặc dùng tab Copy Prompt.`,
+      );
+      return;
+    }
     if (exceedsEdgeLimit) {
       setError(
-        `Tổng dung lượng tệp PDF/Ảnh (${formatBytes(totalBinarySize)}) đang vượt ngưỡng ~6MB của Edge Function dùng chung. Hãy xóa bớt tệp, nhập Gemini API Key cá nhân trong Cài đặt (hỗ trợ tối đa 15MB), hoặc chuyển sang tab Copy Prompt.`,
+        `Tổng dung lượng tệp đính kèm (${formatBytes(totalBinarySize)}) đang vượt ngưỡng ~6MB của Edge Function dùng chung. Hãy xóa bớt tệp, nhập Gemini API Key cá nhân trong Cài đặt (hỗ trợ tối đa 14.5MB inline), hoặc chuyển sang tab Copy Prompt.`,
       );
       return;
     }
@@ -406,6 +420,48 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
     recordHistory({ topic, title, description });
     setGenerating(true);
     try {
+      const mappedFiles = binaryFiles.map((f) => ({
+        name: f.name,
+        mimeType: f.mimeType,
+        base64: f.base64!,
+      }));
+
+      if (isConvertAction) {
+        const { questions: converted, source, model } = await convertRawQuizWithAI({
+          courseName: selectedCourse?.name || selectedCourseName,
+          courseCode: selectedCourse?.code,
+          courseCategory: selectedCourse?.category,
+          language: quizLanguage,
+          hasAnswers: convertHasAnswers,
+          explanationMode: convertExplanationMode,
+          attachedFileNames: binaryFiles.map((f) => f.name),
+          hasAudioAttached: binaryFiles.some((f) => isAudioUploadedItem(f)),
+          textContent: combinedTextContent,
+          files: mappedFiles,
+          aiProvider,
+          azureModel,
+          geminiModel,
+        });
+
+        pushDiscreteUndoCheckpoint();
+        setQuestions((prev) => [...prev, ...converted]);
+        if (!title.trim()) {
+          setTitle(
+            topic.trim()
+              ? `${topic.trim()} (${selectedCourseName})`
+              : `Đề chuyển đổi ${selectedCourseName}`,
+          );
+        }
+        const sourceLabel =
+          source === 'azure-server' ? 'Azure AI Server' : 'Gemini Key cá nhân';
+        setAiStatus(
+          `Đã chuyển đổi xong ${converted.length} câu hỏi sang JSON chuẩn (${sourceLabel}${
+            model ? ` • ${model}` : ''
+          }). Hãy rà lại bên dưới trước khi lưu!`,
+        );
+        return;
+      }
+
       const { questions: generated, source, model } = await generateQuizWithAI(
         {
           courseName: selectedCourseName,
@@ -422,11 +478,7 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
           tfSubItemCount: !isEnglishCourse && isEducationPsychCourse ? tfSubItemCount : 4,
           englishParts: isEnglishCourse ? scopedEnglishParts : undefined,
           textContent: combinedTextContent,
-          files: binaryFiles.map((f) => ({
-            name: f.name,
-            mimeType: f.mimeType,
-            base64: f.base64!,
-          })),
+          files: mappedFiles,
           questionCount: totalRequestedQuestions,
           difficulty,
           customDifficultyRatios: difficulty === 'custom' ? customDifficultyRatios : undefined,
@@ -502,6 +554,8 @@ export function useQuizAiAndPrompt(params: UseQuizAiAndPromptParams) {
     language: quizLanguage,
     hasAnswers: convertHasAnswers,
     explanationMode: convertExplanationMode,
+    attachedFileNames: binaryFiles.map((f) => f.name),
+    hasAudioAttached: binaryFiles.some((f) => isAudioUploadedItem(f)),
   });
   const promptBatches = planQuizBatches(promptParams);
   const aiRequestBatchCount = planQuizBatches(

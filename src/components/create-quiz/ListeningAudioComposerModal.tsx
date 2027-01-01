@@ -16,6 +16,7 @@ import {
   generateListeningAudioWithAzure,
   insertOrReplaceAudioBlockInPassage,
   removeAudioBlockFromPassage,
+  transcribeListeningAudioWithAI,
   uploadListeningAudioFile,
 } from '../../lib/listeningAudio';
 
@@ -57,6 +58,8 @@ export const ListeningAudioComposerModal: React.FC<ListeningAudioComposerModalPr
   const [rangeEnd, setRangeEnd] = useState<number>(questionIndex + 1);
   const [generating, setGenerating] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [selectedAudioFile, setSelectedAudioFile] = useState<File | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [hasExistingAudioBlock, setHasExistingAudioBlock] = useState(false);
@@ -72,6 +75,7 @@ export const ListeningAudioComposerModal: React.FC<ListeningAudioComposerModalPr
     setSourceTab(parsed?.url && !parsed?.transcript ? 'upload' : 'azure');
     setRangeStart((groupEndIndex > groupStartIndex ? groupStartIndex : questionIndex) + 1);
     setRangeEnd((groupEndIndex > groupStartIndex ? groupEndIndex : questionIndex) + 1);
+    setSelectedAudioFile(null);
     setStatusMsg(null);
     setErrorMsg(null);
   }, [open, initialPassage, questionIndex, groupStartIndex, groupEndIndex]);
@@ -125,6 +129,7 @@ export const ListeningAudioComposerModal: React.FC<ListeningAudioComposerModalPr
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    setSelectedAudioFile(file);
     setErrorMsg(null);
     setStatusMsg(null);
     setUploading(true);
@@ -136,6 +141,32 @@ export const ListeningAudioComposerModal: React.FC<ListeningAudioComposerModalPr
       setErrorMsg(err instanceof Error ? err.message : 'Không thể tải file âm thanh lên.');
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleTranscribeUploadedAudio = async () => {
+    if (!selectedAudioFile && !audioUrl.trim()) {
+      setErrorMsg('Hãy tải file âm thanh từ máy hoặc dán URL .mp3 trước khi chép Transcript.');
+      return;
+    }
+    setErrorMsg(null);
+    setStatusMsg(null);
+    setTranscribing(true);
+    try {
+      const res = await transcribeListeningAudioWithAI({
+        file: selectedAudioFile,
+        audioUrl: audioUrl.trim(),
+      });
+      setTranscript(res.transcript);
+      setStatusMsg(
+        `Đã chép xong Transcript tự động (${res.model}). Hãy kiểm tra nhanh tên người nói trước khi chèn!`,
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Không thể tự động chép Transcript từ audio.',
+      );
+    } finally {
+      setTranscribing(false);
     }
   };
 
@@ -352,10 +383,10 @@ export const ListeningAudioComposerModal: React.FC<ListeningAudioComposerModalPr
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
-                    Tải file âm thanh có sẵn (.mp3, .wav, .m4a, .ogg • tối đa 15MB)
+                    Tải file âm thanh có sẵn (.mp3, .wav, .m4a, .ogg, .webm • tối đa 25MB)
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    File được lưu trực tiếp lên R2 CDN tốc độ cao.
+                    File được lưu trực tiếp lên R2 CDN tốc độ cao. Hỗ trợ AI tự chép Transcript bằng Gemini Key.
                   </p>
                 </div>
                 <label className="hnue-spring-btn inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-indigo-700">
@@ -364,10 +395,10 @@ export const ListeningAudioComposerModal: React.FC<ListeningAudioComposerModalPr
                   ) : (
                     <Upload className="h-3.5 w-3.5" />
                   )}
-                  {uploading ? 'Đang tải lên...' : 'Chọn file .mp3'}
+                  {uploading ? 'Đang tải lên...' : 'Chọn file audio'}
                   <input
                     type="file"
-                    accept="audio/mpeg,audio/mp3,audio/wav,audio/ogg,audio/mp4,audio/m4a,audio/webm,.mp3,.wav,.m4a,.ogg"
+                    accept="audio/mpeg,audio/mp3,audio/wav,audio/ogg,audio/mp4,audio/m4a,audio/webm,.mp3,.wav,.m4a,.ogg,.webm"
                     disabled={uploading}
                     onChange={(e) => void handleUploadAudioFile(e)}
                     className="hidden"
@@ -382,21 +413,39 @@ export const ListeningAudioComposerModal: React.FC<ListeningAudioComposerModalPr
                 <input
                   type="url"
                   value={audioUrl}
-                  onChange={(e) => setAudioUrl(e.target.value)}
+                  onChange={(e) => {
+                    setAudioUrl(e.target.value);
+                    setSelectedAudioFile(null);
+                  }}
                   placeholder="https://cdn.iamjulies.id.vn/audio/listening/..."
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] font-bold text-slate-600 dark:text-slate-400">
-                  Transcript đối chiếu (tùy chọn — mở sau khi nộp bài / chế độ Ôn tập)
-                </label>
+                <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                    Transcript đối chiếu (tùy chọn — mở sau khi nộp bài / chế độ Ôn tập)
+                  </label>
+                  <button
+                    type="button"
+                    disabled={transcribing || uploading || (!selectedAudioFile && !audioUrl.trim())}
+                    onClick={() => void handleTranscribeUploadedAudio()}
+                    className="hnue-spring-btn inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-teal-600 px-3 py-1.5 text-[11px] font-extrabold text-white shadow-xs transition hover:from-indigo-700 hover:to-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {transcribing ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" />
+                    )}
+                    {transcribing ? 'Đang nghe & chép...' : '✨ AI chép Transcript tự động'}
+                  </button>
+                </div>
                 <textarea
                   rows={4}
                   value={transcript}
                   onChange={(e) => setTranscript(e.target.value)}
-                  placeholder="Nhập transcript bài nghe để học sinh đối chiếu khi ôn tập..."
+                  placeholder="Nhập transcript bài nghe hoặc bấm '✨ AI chép Transcript tự động'..."
                   className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs leading-relaxed text-slate-900 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                 />
               </div>

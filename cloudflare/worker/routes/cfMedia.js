@@ -8,7 +8,7 @@ import { checkKvRateLimit, rateLimitResponse } from '../lib/siteStatus.js';
 // ============================================================================
 
 const MEDIA_MAX_BYTES = 5 * 1024 * 1024;
-const AUDIO_MEDIA_MAX_BYTES = 15 * 1024 * 1024;
+const AUDIO_MEDIA_MAX_BYTES = 25 * 1024 * 1024;
 
 const ALLOWED_MEDIA_BUCKETS = new Set(['question-images', 'omr-scans', 'listening-audio']);
 
@@ -215,7 +215,7 @@ export async function handleCfMedia(request, env, url, subPath, userId, authUser
         {
           error:
             bucket === 'listening-audio'
-              ? 'Audio file too large (max 15MB)'
+              ? 'Audio file too large (max 25MB)'
               : 'Image too large (max 5MB after compression)',
         },
         413,
