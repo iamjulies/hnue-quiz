@@ -60,19 +60,71 @@ const ACCENT_VOICE_PROFILES = {
   },
 };
 
+const REGIONAL_VOICE_PAIRS = {
+  au: {
+    male: 'en-AU-WilliamNeural',
+    female: 'en-AU-NatashaNeural',
+    maleAlt: 'en-AU-WilliamNeural',
+    femaleAlt: 'en-AU-NatashaNeural',
+  },
+  in: {
+    male: 'en-IN-PrabhatNeural',
+    female: 'en-IN-NeerjaNeural',
+    maleAlt: 'en-IN-PrabhatNeural',
+    femaleAlt: 'en-IN-NeerjaNeural',
+  },
+  ie: {
+    male: 'en-IE-ConnorNeural',
+    female: 'en-IE-EmilyNeural',
+    maleAlt: 'en-IE-ConnorNeural',
+    femaleAlt: 'en-IE-EmilyNeural',
+  },
+  ca: {
+    male: 'en-CA-LiamNeural',
+    female: 'en-CA-ClaraNeural',
+    maleAlt: 'en-CA-LiamNeural',
+    femaleAlt: 'en-CA-ClaraNeural',
+  },
+  us: {
+    male: 'en-US-GuyNeural',
+    female: 'en-US-JennyNeural',
+    maleAlt: 'en-US-ChristopherNeural',
+    femaleAlt: 'en-US-AriaNeural',
+  },
+  gb: {
+    male: 'en-GB-OliverNeural',
+    female: 'en-GB-SoniaNeural',
+    maleAlt: 'en-GB-ThomasNeural',
+    femaleAlt: 'en-GB-LibbyNeural',
+  },
+};
+
 const KNOWN_FEMALE_SPEAKER_RE =
-  /^(?:woman(?:\s*\d+)?|female(?:\s+speaker|\s*\d+)?|girl(?:\s*\d+)?|lady|(?:mrs|ms|miss)\.?(?:\s+\w+)?|mother|mom|mum|wife|sister|daughter|waitress|actress|nurse|hostess|speaker\s*b|person\s*b|b|speaker\s*2|2|anna|mary|sarah|emma|lisa|jane|kate|amy|claire|sophie|emily|linda|susan|helen|rachel|julia|jenny|sonia|aria|libby|hoai\s*my)$/i;
+  /^(?:woman(?:\s*\d+)?|female(?:\s+speaker|\s*\d+)?|girl(?:\s*\d+)?|lady|grandma|grandmother|granny|(?:mrs|ms|miss)\.?(?:\s+\w+)?|mother|mom|mum|wife|sister|daughter|waitress|actress|nurse|hostess|speaker\s*b|person\s*b|b|speaker\s*2|2|anna|mary|sarah|emma|lisa|jane|kate|amy|claire|sophie|emily|linda|susan|helen|rachel|julia|jenny|sonia|aria|libby|maisie|ana|natasha|neerja|clara|hoai\s*my)$/i;
 
 const KNOWN_MALE_SPEAKER_RE =
-  /^(?:man(?:\s*\d+)?|male(?:\s+speaker|\s*\d+)?|boy(?:\s*\d+)?|gentleman|mr\.?(?:\s+\w+)?|father|dad|husband|brother|son|waiter|actor|speaker\s*a|person\s*a|a|speaker\s*1|1|john|david|tom|mark|paul|peter|mike|michael|james|robert|daniel|chris|alex|ben|sam|jack|ryan|guy|andrew|thomas|nam\s*minh)$/i;
+  /^(?:man(?:\s*\d+)?|male(?:\s+speaker|\s*\d+)?|boy(?:\s*\d+)?|gentleman|grandpa|grandfather|granddad|mr\.?(?:\s+\w+)?|father|dad|husband|brother|son|waiter|actor|speaker\s*a|person\s*a|a|speaker\s*1|1|john|david|tom|mark|paul|peter|mike|michael|james|robert|daniel|chris|alex|ben|sam|jack|ryan|guy|andrew|thomas|oliver|roger|william|prabhat|connor|liam|nam\s*minh)$/i;
 
 const CORE_DIALOGUE_TAG_RE =
-  /^(?:man(?:\s*\d+)?|woman(?:\s*\d+)?|male(?:\s*\d+)?|female(?:\s*\d+)?|boy(?:\s*\d+)?|girl(?:\s*\d+)?|speaker\s*[a-d1-4]|person\s*[a-d1-4]|narrator|announcer|interviewer|interviewee|host|guest|student(?:\s*\d+)?|teacher|professor|customer|clerk|receptionist|doctor|patient|guide|caller|operator)$/i;
+  /\b(?:man\d*|woman\d*|male\d*|female\d*|boy\d*|girl\d*|child(?:ren)?|kid\d*|elderly|senior|grandpa|grandfather|granddad|grandma|grandmother|granny|australian?|aussie|indian?|american|irish|canadian?|british|speaker\s*[a-d1-4]|person\s*[a-d1-4]|narrator|announcer|interviewer|interviewee|host|guest|student\d*|teacher|professor|customer|clerk|receptionist|doctor|patient|guide|caller|operator)\b/i;
+
+const FEMALE_TOKEN_RE =
+  /\b(?:woman\d*|female\d*|girl\d*|lady|grandma|grandmother|granny|mrs|ms|miss|mother|mom|mum|wife|sister|daughter|waitress|actress|nurse|hostess|speaker\s*[b2]|person\s*b|natasha|neerja|emily|clara|jenny|sonia|aria|libby|maisie|ana|anna|mary|sarah|emma|lisa|jane|kate|amy|claire|sophie|linda|susan|helen|rachel|julia|hoai\s*my)\b/i;
+
+const MALE_TOKEN_RE =
+  /\b(?:man\d*|male\d*|boy\d*|gentleman|grandpa|grandfather|granddad|mr|father|dad|husband|brother|son|waiter|actor|speaker\s*[a1]|person\s*a|william|prabhat|connor|liam|guy|andrew|oliver|thomas|ryan|roger|john|david|tom|mark|paul|peter|mike|michael|james|robert|daniel|chris|alex|ben|sam|jack|nam\s*minh)\b/i;
+
+const CHILD_ROLE_RE = /\b(?:child(?:ren)?|kid\d*|boy\d*|girl\d*|little\s+(?:boy|girl))\b/i;
+const ELDERLY_ROLE_RE =
+  /\b(?:elderly|senior|old\s+(?:man|woman|lady|gentleman|person)|grandpa|grandfather|granddad|grandma|grandmother|granny|retiree|pensioner)\b/i;
 
 const NARRATOR_SPEAKER_RE = /^(?:narrator|announcer|directions?|intro|introduction|hướng\s*dẫn)$/i;
 
 const SPEAKER_LINE_RE =
-  /^\s*(?:[-*•]\s*)?(?:\*\*|__)?([A-Za-zÀ-ỹ][A-Za-zÀ-ỹ0-9 ._-]{0,28}?)(?:\*\*|__)?\s*[:：]\s*(.+)$/;
+  /^\s*(?:[-*•]\s*)?(?:\*\*|__)?(?:\[\s*)?([A-Za-zÀ-ỹ][A-Za-zÀ-ỹ0-9 ._()-]{0,42}?)(?:\s*\])?(?:\*\*|__)?\s*[:：]\s*(.+)$/;
+
+const BRACKET_SPEAKER_NO_COLON_RE =
+  /^\s*(?:[-*•]\s*)?\[\s*([A-Za-zÀ-ỹ][A-Za-zÀ-ỹ0-9 ._()-]{0,42}?)\s*\]\s+(.+)$/;
 
 const EDGE_SHA256_INITIAL = [
   0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
@@ -525,7 +577,7 @@ function parseDialogueTurns(
   const parsedLines = lines.map((line) => {
     const trimmed = line.trim();
     if (!trimmed) return { empty: true, text: '' };
-    const match = trimmed.match(SPEAKER_LINE_RE);
+    const match = trimmed.match(SPEAKER_LINE_RE) || trimmed.match(BRACKET_SPEAKER_NO_COLON_RE);
     if (match) {
       const label = match[1].replace(/\s+/g, ' ').trim();
       const spoken = match[2].trim();
@@ -533,9 +585,10 @@ function parseDialogueTurns(
       if (
         label &&
         spoken &&
-        wordCount <= 3 &&
+        wordCount <= 4 &&
         !/^(?:https?|mailto|ftp)$/i.test(label) &&
-        !/[\[\]{}]/.test(label)
+        !/^pause\s+\d/i.test(label) &&
+        !/[{}]/.test(label)
       ) {
         return { empty: false, label, spoken, raw: trimmed };
       }
@@ -571,42 +624,118 @@ function parseDialogueTurns(
     };
   }
 
-  const speakerVoiceMap = new Map();
+  const speakerCastMap = new Map();
   const usedVoices = new Set();
   const neutralRotation = [mVoice, fVoice, mAltVoice, fAltVoice];
   let neutralCursor = 0;
 
-  const pickVoiceForSpeaker = (label) => {
-    const key = label.toLowerCase();
-    if (speakerVoiceMap.has(key)) return speakerVoiceMap.get(key);
+  const detectRegionCode = (cleanLabel) => {
+    if (/\b(?:australian?|aussie|australia|sydney|melbourne)\b/i.test(cleanLabel)) return 'au';
+    if (/\b(?:indian?|india|mumbai|delhi|bangalore)\b/i.test(cleanLabel)) return 'in';
+    if (/\b(?:irish|ireland|dublin)\b/i.test(cleanLabel)) return 'ie';
+    if (/\b(?:canadian?|canada|toronto|vancouver)\b/i.test(cleanLabel)) return 'ca';
+    if (/\b(?:american?|usa|us|new\s*york|california)\b/i.test(cleanLabel)) return 'us';
+    if (/\b(?:british|uk|english|england|london)\b/i.test(cleanLabel)) return 'gb';
+    return null;
+  };
 
-    let chosen = '';
+  const pickCastForSpeaker = (label) => {
+    const key = label.toLowerCase();
+    if (speakerCastMap.has(key)) return speakerCastMap.get(key);
+
     if (NARRATOR_SPEAKER_RE.test(label)) {
-      chosen = profile.narrator || pVoice;
-    } else if (KNOWN_FEMALE_SPEAKER_RE.test(label)) {
-      chosen = !usedVoices.has(fVoice) || /^(?:woman|female|speaker\s*b|b|speaker\s*2|2)$/i.test(label)
-        ? fVoice
-        : fAltVoice;
-    } else if (KNOWN_MALE_SPEAKER_RE.test(label)) {
-      chosen = !usedVoices.has(mVoice) || /^(?:man|male|speaker\s*a|a|speaker\s*1|1)$/i.test(label)
-        ? mVoice
-        : mAltVoice;
+      const cast = {
+        voice: profile.narrator || pVoice,
+        rateFactor: null,
+        pitch: null,
+      };
+      speakerCastMap.set(key, cast);
+      return cast;
+    }
+
+    const region = detectRegionCode(label);
+    const hasFemale = FEMALE_TOKEN_RE.test(label);
+    const hasMale = MALE_TOKEN_RE.test(label);
+    const isBoy = /\b(?:boy\d*|little\s+boy)\b/i.test(label);
+    const isChild = CHILD_ROLE_RE.test(label);
+    const isElderly = ELDERLY_ROLE_RE.test(label);
+
+    let voice = '';
+    let rateFactor = null;
+    let pitch = null;
+
+    if (isChild) {
+      if (region && region !== 'us' && region !== 'gb' && REGIONAL_VOICE_PAIRS[region]) {
+        const pair = REGIONAL_VOICE_PAIRS[region];
+        voice = hasMale && !hasFemale ? pair.male : pair.female;
+        pitch = isBoy || hasMale ? '+18%' : '+10%';
+      } else if (region === 'us' || (!region && profile.id === 'en-US')) {
+        voice = 'en-US-AnaNeural';
+        if (isBoy) pitch = '+8%';
+      } else {
+        voice = 'en-GB-MaisieNeural';
+        if (isBoy) pitch = '+8%';
+      }
+    } else if (isElderly) {
+      rateFactor = 0.88;
+      pitch = '-12%';
+      if (region && region !== 'us' && region !== 'gb' && REGIONAL_VOICE_PAIRS[region]) {
+        const pair = REGIONAL_VOICE_PAIRS[region];
+        voice = hasFemale && !hasMale ? pair.female : pair.male;
+      } else if (hasFemale && !hasMale) {
+        voice = 'en-GB-LibbyNeural';
+      } else if (region === 'us' || (!region && profile.id === 'en-US')) {
+        voice = !usedVoices.has('en-US-RogerNeural') ? 'en-US-RogerNeural' : 'en-GB-ThomasNeural';
+      } else {
+        voice = !usedVoices.has('en-GB-ThomasNeural') ? 'en-GB-ThomasNeural' : 'en-US-RogerNeural';
+      }
+    } else if (region && REGIONAL_VOICE_PAIRS[region]) {
+      const pair = REGIONAL_VOICE_PAIRS[region];
+      if (hasFemale && !hasMale) {
+        voice = !usedVoices.has(pair.female) ? pair.female : pair.femaleAlt;
+      } else if (hasMale && !hasFemale) {
+        voice = !usedVoices.has(pair.male) ? pair.male : pair.maleAlt;
+      } else {
+        voice = !usedVoices.has(pair.female)
+          ? pair.female
+          : !usedVoices.has(pair.male)
+            ? pair.male
+            : pair.femaleAlt;
+      }
+    } else if (KNOWN_FEMALE_SPEAKER_RE.test(label) || (hasFemale && !hasMale)) {
+      voice =
+        !usedVoices.has(fVoice) || /^(?:woman|female|speaker\s*b|b|speaker\s*2|2)$/i.test(label)
+          ? fVoice
+          : fAltVoice;
+    } else if (KNOWN_MALE_SPEAKER_RE.test(label) || (hasMale && !hasFemale)) {
+      voice =
+        !usedVoices.has(mVoice) || /^(?:man|male|speaker\s*a|a|speaker\s*1|1)$/i.test(label)
+          ? mVoice
+          : mAltVoice;
     } else {
       const unused = neutralRotation.find((v) => !usedVoices.has(v));
-      chosen = unused || neutralRotation[neutralCursor % neutralRotation.length];
+      voice = unused || neutralRotation[neutralCursor % neutralRotation.length];
       neutralCursor += 1;
     }
-    speakerVoiceMap.set(key, chosen);
-    usedVoices.add(chosen);
-    return chosen;
+
+    const cast = { voice, rateFactor, pitch };
+    speakerCastMap.set(key, cast);
+    usedVoices.add(voice);
+    return cast;
   };
 
   const turns = [];
   for (const item of parsedLines) {
     if (item.empty) continue;
     if (item.label) {
-      const voice = pickVoiceForSpeaker(item.label);
-      turns.push({ speaker: item.label, voice, text: item.spoken });
+      const cast = pickCastForSpeaker(item.label);
+      turns.push({
+        speaker: item.label,
+        voice: cast.voice,
+        text: item.spoken,
+        ...(cast.rateFactor ? { rateFactor: cast.rateFactor } : {}),
+        ...(cast.pitch ? { pitch: cast.pitch } : {}),
+      });
     } else if (turns.length > 0) {
       turns[turns.length - 1].text = `${turns[turns.length - 1].text} ${item.spoken}`.trim();
     } else {
@@ -617,8 +746,24 @@ function parseDialogueTurns(
   return {
     isDialogue: turns.some((t) => Boolean(t.speaker)),
     turns,
-    speakers: Array.from(speakerVoiceMap.entries()).map(([name, voice]) => ({ name, voice })),
+    speakers: Array.from(speakerCastMap.entries()).map(([name, cast]) => ({
+      name,
+      voice: cast.voice,
+      ...(cast.rateFactor ? { rateFactor: cast.rateFactor } : {}),
+      ...(cast.pitch ? { pitch: cast.pitch } : {}),
+    })),
   };
+}
+
+function computeTurnProsodyRate(baseRate, rateFactor) {
+  if (!rateFactor || !Number.isFinite(rateFactor) || rateFactor === 1) {
+    return baseRate;
+  }
+  const pctMatch = String(baseRate || '+0%').match(/^([+-]?\d+(?:\.\d+)?)%$/);
+  const basePct = pctMatch ? Number(pctMatch[1]) : 0;
+  const baseMult = Math.max(0.5, 1 + basePct / 100);
+  const combined = Math.max(0.5, Math.min(2.0, baseMult * rateFactor));
+  return combined.toFixed(2).replace(/\.?0+$/, '');
 }
 
 function buildAzureSsmlBatches({ turns, xmlLang, rate, breakMs = LISTENING_BREAK_DEFAULT_MS }) {
@@ -634,6 +779,8 @@ function buildAzureSsmlBatches({ turns, xmlLang, rate, breakMs = LISTENING_BREAK
         voice: shortVoice,
         lang: turnLang,
         innerSsml,
+        rateFactor: t.rateFactor || null,
+        pitch: t.pitch || null,
       };
     })
     .filter(Boolean);
@@ -666,9 +813,11 @@ function buildAzureSsmlBatches({ turns, xmlLang, rate, breakMs = LISTENING_BREAK
     const inner = batch
       .map((t) => {
         const breakTag = t.hasNext ? `<break time='${safeBreakMs}ms'/>` : '';
+        const turnRate = computeTurnProsodyRate(safeRate, t.rateFactor);
+        const pitchAttr = t.pitch ? ` pitch='${t.pitch}'` : '';
         return (
           `<voice name='${t.voice}'>` +
-          `<prosody rate='${safeRate}'>${t.innerSsml}</prosody>` +
+          `<prosody rate='${turnRate}'${pitchAttr}>${t.innerSsml}</prosody>` +
           `${breakTag}</voice>`
         );
       })
@@ -1735,7 +1884,7 @@ export async function handleListeningTtsRequest(request, env, userId) {
     : null;
 
   const hashPayload = [
-    'listening:v2',
+    'listening:v3',
     cambridgePlan ? 'cambridge-repeat' : 'single-pass',
     accentProfile.id,
     primaryVoice,

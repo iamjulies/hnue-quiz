@@ -554,14 +554,14 @@ function getEnglishPartsPromptLines(parts: EnglishPartsSelection): string[] {
     lines.push(
       `  ${idx++}) TOEIC Listening Part 1–4 (${parts.toeic_listening} câu): phối hợp mô tả tình huống/hỏi đáp ngắn (1 câu/audio) và hội thoại 2–3 người / bài thông báo ngắn (~3 câu/nhóm audio, các câu trong cùng nhóm BẮT BUỘC có "passage" GIỐNG HỆT NHAU). Mỗi "passage" dùng đúng block markdown:\n` +
         "```audio\nurl: \nmaxPlays: 2\ntranscript: |\n  Man: ...\n  Woman: ...\n```\n" +
-        "    (dùng nhãn `Man:`, `Woman:`, `Speaker A:`, `Speaker B:` rõ từng dòng, KHÔNG đọc đáp án lộ trong \"content\", chỉ rõ câu nghe mấu chốt trong \"explanation\").",
+        "    (dùng nhãn `Man:`, `Woman:`, `Speaker A:`, `Speaker B:`, hoặc vai đa độ tuổi/vùng miền khi phù hợp ngữ cảnh như `Child:`, `Boy:`, `Girl:`, `Elderly:`, `Grandpa:`, `Grandma:`, `Australian:`, `Indian:`, `American:`, `Irish:`, `Canadian:` hoặc `Man (Australian):`, `Woman (Indian):`; KHÔNG đọc đáp án lộ trong \"content\", chỉ rõ câu nghe mấu chốt trong \"explanation\").",
     );
   }
   if (parts.pet_listening_part1) {
     lines.push(
       `  ${idx++}) Cambridge B1 PET Listening Part 1 (${parts.pet_listening_part1} câu chọn tranh A–C = ${parts.pet_listening_part1} tình huống đời sống ngắn độc lập 55–85 từ): mỗi câu có 1 "passage" RIÊNG dạng block audio:\n` +
         "```audio\nurl: \nmaxPlays: 2\ntranscript: |\n  Man: ...\n  Woman: ...\n```\n" +
-        "    (dùng nhãn `Man:`, `Woman:`, `Speaker A:`, `Speaker B:`, hoặc `Narrator:` cho độc thoại thông báo). BẮT BUỘC GÂY NHIỄU ĐỦ CẢ 3 HÌNH: chi tiết của cả 3 phương án A, B, C đều phải được nhắc tới trong transcript (người nói cân nhắc/loại trừ 2 phương án sai trước khi chốt đáp án đúng). Đặt \"question_type\": \"mcq\", chỉ dùng ĐÚNG 3 phương án (\"correct_index\" từ 0 đến 2) theo **CHIẾN LƯỢC HYBRID**:\n" +
+        "    (dùng nhãn `Man:`, `Woman:`, `Speaker A:`, `Speaker B:`, `Narrator:` cố định cho lời dẫn, hoặc gán đa dạng vai theo độ tuổi/vùng miền như `Child:`, `Elderly:`, `Grandpa:`, `Grandma:`, `Australian:`, `Indian:`, `American:`, `Irish:`, `Canadian:` khi phù hợp ngữ cảnh). BẮT BUỘC GÂY NHIỄU ĐỦ CẢ 3 HÌNH: chi tiết của cả 3 phương án A, B, C đều phải được nhắc tới trong transcript (người nói cân nhắc/loại trừ 2 phương án sai trước khi chốt đáp án đúng). Đặt \"question_type\": \"mcq\", chỉ dùng ĐÚNG 3 phương án (\"correct_index\" từ 0 đến 2) theo **CHIẾN LƯỢC HYBRID**:\n" +
         "    • **Nhóm A — Câu hỏi Giờ giấc (đồng hồ kim/số), Ngày tháng / Lịch, Thời tiết, Số lượng / Hình học, Vé / Nhãn giá, Sơ đồ đường đi / Biển báo:** ƯU TIÊN DÙNG SVG TRỰC TIẾP để chính xác 100%: vẽ **3 khối ` ```svg ` line-art chuẩn xác** (`viewBox=\"0 0 180 130\"`, `stroke=\"currentColor\"`, `fill=\"none\"`, `stroke-width=\"2\"`, KHÔNG ghi chữ A/B/C trong SVG) vào 3 phần tử của `\"options\"` (KHÔNG xuất `option_image_prompts`). Riêng **đồng hồ kim**, BẮT BUỘC tính CHÍNH XÁC tọa độ góc kim giờ (`30°/giờ + 0.5°×phút`, VD `8:30` thì kim giờ nằm giữa số 8 và 9) & kim phút (`6°/phút`), kèm vạch `12, 3, 6, 9`.\n" +
         "    • **Nhóm B — Câu hỏi tình huống đời sống (phương tiện, hành lý, đồ vật, nhạc cụ, hoạt động, bối cảnh công cộng...):** xuất thêm `\"option_image_prompts\": [\"...\", \"...\", \"...\"]` gồm **3 prompt tiếng Anh** vẽ tranh AI bằng Workers AI; ĐỒNG THỜI vẫn điền 3 khối ` ```svg ` line-art tối giản trong `\"options\"` (`viewBox=\"0 0 180 130\"`, KHÔNG ghi chữ A/B/C) làm **hình fallback nhẹ**. QUY TẮC BẮT BUỘC CHO `option_image_prompts`:\n" +
         "      1) **Khác biệt rõ rệt về VẬT THỂ hoặc BỐI CẢNH CHÍNH:** 3 tranh A, B, C phải là 3 vật thể/bối cảnh khác nhau hoàn toàn để tranh vẽ ra dễ phân biệt 100% (VD: xe đạp vs xe buýt vs tàu hỏa; vali kéo vs ba lô vs túi xách tay; cây đàn guitar vs máy ảnh vs bộ cọ vẽ). CẤM chỉ đổi chi tiết nhỏ khó nhìn.\n" +
@@ -574,7 +574,7 @@ function getEnglishPartsPromptLines(parts: EnglishPartsSelection): string[] {
     lines.push(
       `  ${idx++}) Cambridge B1 PET Listening Part 2 (${parts.pet_listening_part2} câu = ${parts.pet_listening_part2} hội thoại ngắn 2 người độc lập, 1 câu/hội thoại): mỗi câu có 1 "passage" RIÊNG dạng block audio 60–90 từ:\n` +
         "```audio\nurl: \nmaxPlays: 2\ntranscript: |\n  Man: ...\n  Woman: ...\n```\n" +
-        "    (dùng nhãn `Man:`, `Woman:`, `Speaker A:`, `Speaker B:`). TRONG \"content\": đặt 1 câu dẫn bối cảnh ngắn (VD: \"You will hear two friends talking about...\") + 1 câu hỏi về ý chính (gist), thái độ, đồng ý/không đồng ý hoặc mục đích người nói. BẮT BUỘC đặt \"question_type\": \"mcq\" và mảng \"options\" CHỈ CÓ ĐÚNG 3 PHƯƠNG ÁN [A, B, C] (\"correct_index\" từ 0 đến 2 — TUYỆT ĐỐI KHÔNG thêm phương án thứ 4).",
+        "    (dùng nhãn `Man:`, `Woman:`, `Speaker A:`, `Speaker B:`, hoặc gán vai theo độ tuổi/vùng miền như `Child:`/`Elderly:`/`Australian:`/`Indian:`/`American:`/`Irish:`/`Canadian:`/`Man (Australian):` khi phù hợp ngữ cảnh). TRONG \"content\": đặt 1 câu dẫn bối cảnh ngắn (VD: \"You will hear two friends talking about...\") + 1 câu hỏi về ý chính (gist), thái độ, đồng ý/không đồng ý hoặc mục đích người nói. BẮT BUỘC đặt \"question_type\": \"mcq\" và mảng \"options\" CHỈ CÓ ĐÚNG 3 PHƯƠNG ÁN [A, B, C] (\"correct_index\" từ 0 đến 2 — TUYỆT ĐỐI KHÔNG thêm phương án thứ 4).",
     );
   }
   if (parts.pet_listening_part3) {
@@ -590,7 +590,7 @@ function getEnglishPartsPromptLines(parts: EnglishPartsSelection): string[] {
     lines.push(
       `  ${idx++}) Cambridge B1 PET Listening Part 4 (${parts.pet_listening_part4} câu, chia ${intCount} bài phỏng vấn dài ~350–480 từ giữa MC/người dẫn và khách mời): các câu trong cùng bài phỏng vấn BẮT BUỘC có "passage" GIỐNG HỆT NHAU dạng block audio:\n` +
         "```audio\nurl: \nmaxPlays: 2\ntranscript: |\n  Speaker A: ...\n  Speaker B: ...\n```\n" +
-        "    (`Speaker A:` là host, `Speaker B:` là khách mời). Các câu hỏi đi theo ĐÚNG THỨ TỰ thông tin trong bài phỏng vấn, dùng paraphrase ở cả câu hỏi lẫn đáp án, kiểm tra chi tiết kết hợp cảm nhận/ý kiến của khách mời. BẮT BUỘC đặt \"question_type\": \"mcq\" và mảng \"options\" CHỈ CÓ ĐÚNG 3 PHƯƠNG ÁN [A, B, C] (\"correct_index\" từ 0 đến 2 — TUYỆT ĐỐI KHÔNG thêm phương án thứ 4).",
+        "    (`Speaker A:` là host, `Speaker B:` là khách mời — có thể dùng `Woman (Australian):` hoặc `Elderly:` nếu khách mời có quốc tịch/độ tuổi đặc thù). Các câu hỏi đi theo ĐÚNG THỨ TỰ thông tin trong bài phỏng vấn, dùng paraphrase ở cả câu hỏi lẫn đáp án, kiểm tra chi tiết kết hợp cảm nhận/ý kiến của khách mời. BẮT BUỘC đặt \"question_type\": \"mcq\" và mảng \"options\" CHỈ CÓ ĐÚNG 3 PHƯƠNG ÁN [A, B, C] (\"correct_index\" từ 0 đến 2 — TUYỆT ĐỐI KHÔNG thêm phương án thứ 4).",
     );
   }
   if (parts.vstep_listening) {
