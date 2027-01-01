@@ -31,6 +31,7 @@ import { CustomSelect } from '../CustomSelect';
 import { MathChemRenderer } from '../MathChemRenderer';
 import { QuestionImageViewer } from '../QuestionImageViewer';
 import { OptionVisualContent } from './OptionVisualContent';
+import { PetPart1CardFrame, type PetPart1CardVariant } from './PetPassageShell';
 import {
   HIGHLIGHT_COLOR_OPTIONS,
   HighlightableContent,
@@ -49,6 +50,12 @@ interface QuizQuestionCardProps {
   englishPartBadge?: string | null;
   compactBankLetters?: boolean;
   isMergedShortGap?: boolean;
+  petPart1Passage?: {
+    content: string;
+    rawPassage: string;
+    variant: PetPart1CardVariant;
+  } | null;
+  petPart1Highlights?: TextHighlight[];
   showHighlightToolbar?: boolean;
   hideFooterNav?: boolean;
   cardId?: string;
@@ -120,6 +127,8 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
   englishPartBadge = null,
   compactBankLetters = false,
   isMergedShortGap = false,
+  petPart1Passage = null,
+  petPart1Highlights = [],
   showHighlightToolbar = true,
   hideFooterNav = false,
   cardId,
@@ -385,31 +394,46 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
         onSubmit={() => onSubmitReport(activeQ.id)}
       />
 
-      <div className="cambridge-question-text mb-6 text-base font-medium text-slate-900 dark:text-slate-100">
-        {isMergedShortGap ? (
-          <div className="rounded-2xl border border-teal-200/80 bg-teal-50/50 px-4 py-3 text-sm text-teal-950 dark:border-teal-900/50 dark:bg-teal-950/25 dark:text-teal-100">
-            <span className="font-extrabold">Chỗ trống ({currentIndex + 1}):</span>{' '}
-            <span className="text-slate-600 dark:text-slate-300">
-              Điền trực tiếp vào ô <strong>({currentIndex + 1})</strong> ở phiếu bên trên hoặc nhập đáp án đồng bộ ở ô dưới đây.
-            </span>
-          </div>
-        ) : (
-          <HighlightableContent
-            targetKey={`question:${activeQ.id}`}
-            content={activeQ.content}
-            highlights={highlights}
-            activeColor={activeHighlightColor}
-            onAddHighlight={(hl) => onAddHighlight(`question:${activeQ.id}`, hl)}
-            onRequestRemove={(hlId, x, y) =>
-              onRequestRemoveHighlight(`question:${activeQ.id}`, hlId, x, y)
-            }
-            clearSelectionAfterHighlight={true}
-          />
-        )}
-        {activeQ.image_url && <QuestionImageViewer src={activeQ.image_url} className="mt-4" />}
-      </div>
+      {(() => {
+        const usePetPart1TwoColLayout =
+          Boolean(petPart1Passage) &&
+          !activeIsShort &&
+          !activeIsTf &&
+          !activeIsMulti &&
+          !activeIsDropdown &&
+          !hasVisualInQuestionOptions(activeQ);
 
-      {activeIsShort ? (() => {
+        const stemBlock = (
+          <div
+            className={`cambridge-question-text ${
+              usePetPart1TwoColLayout ? 'mb-4' : 'mb-6'
+            } text-base font-medium text-slate-900 dark:text-slate-100`}
+          >
+            {isMergedShortGap ? (
+              <div className="rounded-2xl border border-teal-200/80 bg-teal-50/50 px-4 py-3 text-sm text-teal-950 dark:border-teal-900/50 dark:bg-teal-950/25 dark:text-teal-100">
+                <span className="font-extrabold">Chỗ trống ({currentIndex + 1}):</span>{' '}
+                <span className="text-slate-600 dark:text-slate-300">
+                  Điền trực tiếp vào ô <strong>({currentIndex + 1})</strong> ở phiếu bên trên hoặc nhập đáp án đồng bộ ở ô dưới đây.
+                </span>
+              </div>
+            ) : (
+              <HighlightableContent
+                targetKey={`question:${activeQ.id}`}
+                content={activeQ.content}
+                highlights={highlights}
+                activeColor={activeHighlightColor}
+                onAddHighlight={(hl) => onAddHighlight(`question:${activeQ.id}`, hl)}
+                onRequestRemove={(hlId, x, y) =>
+                  onRequestRemoveHighlight(`question:${activeQ.id}`, hlId, x, y)
+                }
+                clearSelectionAfterHighlight={true}
+              />
+            )}
+            {activeQ.image_url && <QuestionImageViewer src={activeQ.image_url} className="mt-4" />}
+          </div>
+        );
+
+        const answersBlock = activeIsShort ? (() => {
         const isTextShort = isCambridgeExam || isTextShortAnswerQuestion(activeQ);
         const handleShortInputVal = (rawVal: string) =>
           isTextShort
@@ -793,8 +817,9 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
         const isWideSentenceBank =
           !compactBankLetters && !optionsHaveVisual && optLen >= 7 && !isCompactLetterBank;
         const useThreeColGrid =
-          (optionsHaveVisual && optLen === 3) ||
-          (shouldLockOptionShuffle(activeQ) && optLen === 3);
+          !usePetPart1TwoColLayout &&
+          ((optionsHaveVisual && optLen === 3) ||
+            (shouldLockOptionShuffle(activeQ) && optLen === 3));
         const gridClassName = useThreeColGrid
           ? 'grid grid-cols-1 gap-3 sm:grid-cols-3'
           : optionsHaveVisual
@@ -971,6 +996,41 @@ export const QuizQuestionCard: React.FC<QuizQuestionCardProps> = ({
             );
           })}
         </div>
+        );
+      })();
+
+        return usePetPart1TwoColLayout && petPart1Passage ? (
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-12 md:items-start">
+            <div className="min-w-0 md:col-span-5">
+              <div className="cambridge-reading text-sm leading-relaxed text-slate-800 dark:text-slate-200">
+                <PetPart1CardFrame variant={petPart1Passage.variant}>
+                  <HighlightableContent
+                    targetKey={`passage:${petPart1Passage.rawPassage}`}
+                    content={petPart1Passage.content}
+                    highlights={petPart1Highlights}
+                    activeColor={activeHighlightColor}
+                    onAddHighlight={(hl) =>
+                      onAddHighlight(`passage:${petPart1Passage.rawPassage}`, hl)
+                    }
+                    onRequestRemove={(hlId, x, y) =>
+                      onRequestRemoveHighlight(`passage:${petPart1Passage.rawPassage}`, hlId, x, y)
+                    }
+                    clearSelectionAfterHighlight={true}
+                    cambridgeGaps={isCambridgeExam}
+                  />
+                </PetPart1CardFrame>
+              </div>
+            </div>
+            <div className="min-w-0 md:col-span-7">
+              {stemBlock}
+              {answersBlock}
+            </div>
+          </div>
+        ) : (
+          <>
+            {stemBlock}
+            {answersBlock}
+          </>
         );
       })()}
 

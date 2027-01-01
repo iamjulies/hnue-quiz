@@ -31,6 +31,7 @@ import {
   getNormalizedCorrectIndices,
   getNormalizedMatchItems,
   getNormalizedTrueFalseAnswers,
+  hasVisualInQuestionOptions,
   isDropdownMatchQuestion,
   isMcqQuestion,
   isMultiSelectQuestion,
@@ -57,6 +58,7 @@ import {
   PetMergedGapFillPanel,
   PetPart1CardFrame,
   PetPart4SentenceBank,
+  type PetPart1CardVariant,
 } from './PetPassageShell';
 import { QuizQuestionCard } from './QuizQuestionCard';
 import { QuizReferenceNoteBanner } from './QuizReferenceNoteBanner';
@@ -406,6 +408,11 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
     opts?: {
       compactBankLetters?: boolean;
       isMergedShortGap?: boolean;
+      petPart1Passage?: {
+        content: string;
+        rawPassage: string;
+        variant: PetPart1CardVariant;
+      } | null;
       hideFooterNav?: boolean;
       cardId?: string;
       isHighlightedCard?: boolean;
@@ -470,6 +477,12 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
         }
         compactBankLetters={opts?.compactBankLetters}
         isMergedShortGap={opts?.isMergedShortGap}
+        petPart1Passage={opts?.petPart1Passage}
+        petPart1Highlights={
+          opts?.petPart1Passage
+            ? (highlightsByKey[`passage:${opts.petPart1Passage.rawPassage}`] ?? [])
+            : undefined
+        }
         showHighlightToolbar={showPerQuestionHighlighter}
         hideFooterNav={opts?.hideFooterNav}
         cardId={opts?.cardId}
@@ -571,9 +584,31 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
       })
     : null;
 
+  const activeSingleIsPetPart1TwoCol = Boolean(
+    activePetPart1Variant &&
+      !activeMergedShortBlock &&
+      !activeSingleAudioEntry &&
+      activeSingleDisplayPassage &&
+      activeQ &&
+      !isShortAnswerQuestion(activeQ) &&
+      !isTrueFalseQuestion(activeQ) &&
+      !isMultiSelectQuestion(activeQ) &&
+      !isDropdownMatchQuestion(activeQ) &&
+      !isWritingQuestion(activeQ) &&
+      !hasVisualInQuestionOptions(activeQ) &&
+      activeQ.options.length === 3,
+  );
+
   const questionCard = renderQuestionCardForIndex(currentIndex, {
     compactBankLetters: Boolean(activePart4Bank),
     isMergedShortGap: Boolean(activeMergedShortBlock),
+    petPart1Passage: activeSingleIsPetPart1TwoCol
+      ? {
+          content: activeSingleDisplayPassage,
+          rawPassage: activePassage,
+          variant: activePetPart1Variant!,
+        }
+      : null,
   });
 
   const handleSelectSidebarQuestion = (idxOrUpdater: React.SetStateAction<number>) => {
@@ -973,7 +1008,7 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
                   />
                 </div>
               )}
-              {(activeSingleDisplayPassage || activeMergedShortBlock) && (
+              {!activeSingleIsPetPart1TwoCol && (activeSingleDisplayPassage || activeMergedShortBlock) && (
                 <div className="rounded-3xl border border-indigo-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-indigo-900/60 dark:bg-slate-900">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
                     <span className="cambridge-label inline-flex items-center gap-2 text-xs font-extrabold tracking-wide text-indigo-700 uppercase dark:text-indigo-300">
@@ -1317,12 +1352,26 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
 
                 // Single question (optionally with its own audio or Part 1 short text card)
                 const singleIdx = cluster.idx;
+                const singleQ = sessionQuestions[singleIdx];
                 const singleAudioData = cluster.hasAudio
                   ? extractFirstAudioBlockFromPassage(cluster.passage)
                   : null;
                 const singleReadingText = singleAudioData
                   ? removeAudioBlockFromPassage(cluster.passage).trim()
                   : cluster.passage;
+                const singleUsePetPart1TwoCol = Boolean(
+                  cluster.petPart1Variant &&
+                    singleReadingText &&
+                    !cluster.hasAudio &&
+                    singleQ &&
+                    !isShortAnswerQuestion(singleQ) &&
+                    !isTrueFalseQuestion(singleQ) &&
+                    !isMultiSelectQuestion(singleQ) &&
+                    !isDropdownMatchQuestion(singleQ) &&
+                    !isWritingQuestion(singleQ) &&
+                    !hasVisualInQuestionOptions(singleQ) &&
+                    singleQ.options.length === 3,
+                );
                 return (
                   <section key={`all-single-${singleIdx}`} className="space-y-3">
                     {partBannerNode}
@@ -1339,7 +1388,7 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
                         />
                       </div>
                     )}
-                    {singleReadingText && (
+                    {!singleUsePetPart1TwoCol && singleReadingText && (
                       <div className="rounded-3xl border border-indigo-200/80 bg-white p-4 shadow-xs sm:p-5 dark:border-indigo-900/60 dark:bg-slate-900">
                         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2 dark:border-slate-800">
                           <span className="cambridge-label inline-flex items-center gap-2 text-xs font-extrabold tracking-wide text-indigo-700 uppercase dark:text-indigo-300">
@@ -1379,6 +1428,13 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
                       </div>
                     )}
                     {renderQuestionCardForIndex(singleIdx, {
+                      petPart1Passage: singleUsePetPart1TwoCol
+                        ? {
+                            content: singleReadingText,
+                            rawPassage: cluster.passage,
+                            variant: cluster.petPart1Variant!,
+                          }
+                        : null,
                       hideFooterNav: true,
                       cardId: `quiz-q-${singleIdx}`,
                       isHighlightedCard: singleIdx === currentIndex,

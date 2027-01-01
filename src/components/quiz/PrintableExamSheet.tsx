@@ -673,7 +673,68 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
               ? buildDropdownPrintBank(getNormalizedMatchItems(q))
               : null;
 
-            const questionNode = (
+            const isPetReadingPart1TwoCol =
+              showSinglePassageBox &&
+              Boolean(singlePetPart1Variant) &&
+              !isWriting &&
+              !isShort &&
+              !isTf &&
+              !isMulti &&
+              !isDropdown &&
+              !hasVisualInQuestionOptions(q) &&
+              q.options.length === 3;
+
+            const questionNode = isPetReadingPart1TwoCol ? (
+              <div className="print:break-inside-avoid">
+                {showNumberLabel && (
+                  <div className="mb-1.5 print:break-inside-avoid print:break-after-avoid">
+                    <strong className="cambridge-label">Câu {idx + 1}:</strong>
+                  </div>
+                )}
+                <div className="grid grid-cols-12 items-start gap-4">
+                  <div className="col-span-5">
+                    <PetPart1CardFrame variant={singlePetPart1Variant!} printMode>
+                      <div className="cambridge-reading">
+                        <MathChemRenderer
+                          content={printablePassage}
+                          cambridgeGaps={isCambridgeExam}
+                        />
+                      </div>
+                    </PetPart1CardFrame>
+                  </div>
+                  <div className="col-span-7 space-y-2">
+                    {cleanContent.trim() && (
+                      <div>
+                        <MathChemRenderer
+                          content={cleanContent}
+                          inline
+                          className="cambridge-question-text"
+                        />
+                      </div>
+                    )}
+                    {imageNode}
+                    <div className="space-y-1.5">
+                      {q.options.map((opt, optIdx) => {
+                        const letter = String.fromCharCode(65 + optIdx);
+                        return (
+                          <div
+                            key={optIdx}
+                            className={`cambridge-option flex gap-1.5 ${
+                              shouldCenterPrintOption(opt) ? 'items-center' : 'items-start'
+                            }`}
+                          >
+                            <strong className="shrink-0">{letter}.</strong>
+                            <div className="min-w-0 flex-1">
+                              <MathChemRenderer content={opt} inline />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
               <div className="print:break-inside-avoid">
                 {stemNode}
                 {imageNode}
