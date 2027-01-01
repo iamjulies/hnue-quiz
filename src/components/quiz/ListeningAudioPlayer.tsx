@@ -519,7 +519,7 @@ export const ListeningAudioPlayer: React.FC<ListeningAudioPlayerProps> = ({
     const shortLabel = compactLabel || title || 'Listening';
     return (
       <div
-        className={`listening-audio-player-box hnue-glass-surface overflow-hidden rounded-2xl border border-teal-200/90 bg-white/95 px-3 py-2 shadow-xs backdrop-blur-md dark:border-teal-800/70 dark:bg-slate-900/95 ${className}`}
+        className={`listening-audio-player-box hnue-glass-surface overflow-hidden rounded-2xl border border-teal-200/90 bg-white/90 px-3 py-2 shadow-xl backdrop-blur-xl ring-1 ring-white/40 dark:border-teal-700/60 dark:bg-slate-900/90 dark:ring-white/15 ${className}`}
       >
         {audioElementNode}
 
