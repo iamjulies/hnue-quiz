@@ -10,10 +10,11 @@ import {
 } from 'lucide-react';
 import { hasAudioBlockInPassage } from '../../lib/listeningAudio';
 import { stripHtmlMetadataComments } from '../../lib/text';
-import type {
-  GapInlineSegment,
-  MergedShortAnswerBlock,
-  SharedEightSentenceBank,
+import {
+  stripMarkdownHeadingDelimiters,
+  type GapInlineSegment,
+  type MergedShortAnswerBlock,
+  type SharedEightSentenceBank,
 } from '../../lib/petParts';
 import {
   evaluateQuestionResult,
@@ -261,6 +262,95 @@ export const PetPart4SentenceBank: React.FC<{
   );
 };
 
+const INLINE_GAP_MD_RE =
+  /\*\*\*([^*\n]+?)\*\*\*|\*\*((?:(?!\*\*)[^\n])+?)\*\*|\*([^*\s](?:[^*\n]*?[^*\s])?)\*|`([^`\n]+?)`/g;
+
+function renderInlineGapEmText(text: string, keyPrefix: string): React.ReactNode {
+  const cleaned = text.replace(/\*\*/g, '');
+  const parts: React.ReactNode[] = [];
+  const emRe = /\*([^*\s](?:[^*\n]*?[^*\s])?)\*|`([^`\n]+?)`/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let idx = 0;
+
+  while ((match = emRe.exec(cleaned)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(cleaned.slice(lastIndex, match.index));
+    }
+    if (match[1] !== undefined) {
+      parts.push(<em key={`${keyPrefix}-em-${idx++}`}>{match[1]}</em>);
+    } else if (match[2] !== undefined) {
+      parts.push(
+        <code
+          key={`${keyPrefix}-code-${idx++}`}
+          className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[0.9em] dark:bg-slate-800 print:bg-slate-100"
+        >
+          {match[2]}
+        </code>,
+      );
+    }
+    lastIndex = match.index + match[0].length;
+  }
+
+  if (parts.length === 0) return cleaned;
+  if (lastIndex < cleaned.length) {
+    parts.push(cleaned.slice(lastIndex));
+  }
+  return parts;
+}
+
+/**
+ * Renders inline Markdown (**bold**, *italic*, `code`) inside Gap Fill text segments
+ * while preserving exact leading/trailing spaces and line breaks.
+ */
+export function renderInlineGapMarkdown(text: string, keyPrefix: string): React.ReactNode {
+  if (!text) return text;
+  const parts: React.ReactNode[] = [];
+  INLINE_GAP_MD_RE.lastIndex = 0;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let idx = 0;
+
+  while ((match = INLINE_GAP_MD_RE.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(text.slice(lastIndex, match.index).replace(/\*\*/g, ''));
+    }
+    if (match[1] !== undefined) {
+      parts.push(
+        <strong key={`${keyPrefix}-bi-${idx++}`}>
+          <em>{match[1]}</em>
+        </strong>,
+      );
+    } else if (match[2] !== undefined) {
+      parts.push(
+        <strong key={`${keyPrefix}-b-${idx++}`}>
+          {renderInlineGapEmText(match[2], `${keyPrefix}-b-${idx}`)}
+        </strong>,
+      );
+    } else if (match[3] !== undefined) {
+      parts.push(<em key={`${keyPrefix}-i-${idx++}`}>{match[3]}</em>);
+    } else if (match[4] !== undefined) {
+      parts.push(
+        <code
+          key={`${keyPrefix}-c-${idx++}`}
+          className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[0.9em] dark:bg-slate-800 print:bg-slate-100"
+        >
+          {match[4]}
+        </code>,
+      );
+    }
+    lastIndex = match.index + match[0].length;
+  }
+
+  if (parts.length === 0) {
+    return text.replace(/\*\*/g, '');
+  }
+  if (lastIndex < text.length) {
+    parts.push(text.slice(lastIndex).replace(/\*\*/g, ''));
+  }
+  return parts;
+}
+
 export const PetMergedGapFillPanel: React.FC<{
   block: MergedShortAnswerBlock;
   currentIndex: number;
@@ -306,7 +396,7 @@ export const PetMergedGapFillPanel: React.FC<{
     if (seg.type === 'text') {
       return (
         <span key={key} className="whitespace-pre-wrap">
-          {seg.text}
+          {renderInlineGapMarkdown(seg.text, key)}
         </span>
       );
     }
@@ -428,7 +518,9 @@ export const PetMergedGapFillPanel: React.FC<{
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-teal-100 bg-teal-50/80 px-4 py-2.5 dark:border-teal-900/50 dark:bg-teal-950/45">
         <span className="inline-flex items-center gap-2 text-xs font-extrabold text-teal-900 dark:text-teal-200">
           <FileText className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
-          {block.formTitle || 'Notes / Information Sheet'}
+          {block.formTitle
+            ? stripMarkdownHeadingDelimiters(block.formTitle)
+            : 'Notes / Information Sheet'}
         </span>
         <span className="text-[11px] font-medium text-teal-700/80 dark:text-teal-300/80">
           Điền trực tiếp vào từng ô trống

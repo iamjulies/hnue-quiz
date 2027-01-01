@@ -342,13 +342,20 @@ function normalizeHeadingKey(raw: string): string {
     .toLowerCase();
 }
 
-function cleanDisplayHeading(raw: string): string {
+export function stripMarkdownHeadingDelimiters(raw: string): string {
   return raw
     .replace(/^#+\s*/, '')
+    .replace(/\*\*/g, '')
+    .replace(/__/g, '')
+    .replace(/(^|\s)\*([^*\n]+)\*(\s|$)/g, '$1$2$3')
     .replace(/^[*_]+|[*_]+$/g, '')
     .replace(/[:\-–—]+\s*$/, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function cleanDisplayHeading(raw: string): string {
+  return stripMarkdownHeadingDelimiters(raw);
 }
 
 function parseTextIntoSingleGapSegments(

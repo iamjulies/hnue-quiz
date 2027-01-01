@@ -4,6 +4,7 @@ import {
   buildEnglishExamPartLayout,
   buildMergedShortAnswerGroup,
   extractSharedEightSentenceBank,
+  stripMarkdownHeadingDelimiters,
   type GapInlineSegment,
   type MergedShortAnswerBlock,
   type SharedEightSentenceBank,
@@ -38,6 +39,7 @@ import {
   detectPetPart1CardVariant,
   PetPart1CardFrame,
   PetPart4SentenceBank,
+  renderInlineGapMarkdown,
 } from './PetPassageShell';
 import { formatPassageScope, getPassageRangeAtIndex, isShortOrMediumPassage } from './quizUtils';
 
@@ -206,7 +208,7 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
     if (seg.type === 'text') {
       return (
         <span key={key} className="whitespace-pre-wrap">
-          {seg.text}
+          {renderInlineGapMarkdown(seg.text, key)}
         </span>
       );
     }
@@ -444,7 +446,7 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
                   <div className="rounded border border-black p-3.5 text-[10.5pt] leading-relaxed">
                     {mergedShortBlock.formTitle && (
                       <div className="cambridge-title mb-2.5 border-b border-black/30 pb-1 text-center text-[11pt] font-bold uppercase">
-                        {mergedShortBlock.formTitle}
+                        {stripMarkdownHeadingDelimiters(mergedShortBlock.formTitle)}
                       </div>
                     )}
                     {mergedShortBlock.kind === 'passage_gaps' && mergedShortBlock.paragraphs ? (
