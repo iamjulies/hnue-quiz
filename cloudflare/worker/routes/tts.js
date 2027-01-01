@@ -433,10 +433,21 @@ function sanitizeEdgeTtsText(rawText, lang = 'vi-VN') {
 }
 
 const PAUSE_MARKER_RE = /(?:\[|\()\s*pause\s+(\d+(?:\.\d+)?)\s*(ms|s|sec|secs|seconds?)?\s*(?:\]|\))/gi;
+const SPELL_MARKER_RE =
+  /\[\s*[sS][pP][eE][lL][lL]\s*:\s*([^\]]+?)\s*\]|\b([A-Z](?:-[A-Z0-9]){2,})\b/g;
+
+function normalizeSpelledChars(raw) {
+  return String(raw || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+}
 
 function stripPauseMarkers(rawText) {
+  SPELL_MARKER_RE.lastIndex = 0;
   return String(rawText || '')
     .replace(PAUSE_MARKER_RE, ' ')
+    .replace(SPELL_MARKER_RE, (_, tagged, hyphenated) => {
+      const chars = normalizeSpelledChars(tagged || hyphenated);
+      return chars ? ` ${chars.split('').join(' ')} ` : ' ';
+    })
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -454,6 +465,38 @@ function renderPauseBreaksXml(totalMs) {
   return out;
 }
 
+function renderPlainSegmentWithSpellingToSsml(segment, lang = 'en-GB') {
+  const str = String(segment || '');
+  SPELL_MARKER_RE.lastIndex = 0;
+  let lastIdx = 0;
+  let out = '';
+  let match;
+
+  while ((match = SPELL_MARKER_RE.exec(str)) !== null) {
+    if (match.index > lastIdx) {
+      const plain = sanitizeEdgeTtsText(str.slice(lastIdx, match.index), lang);
+      if (plain) {
+        out += out && !out.endsWith(' ') && !out.endsWith('>') ? ` ${plain}` : plain;
+      }
+    }
+    const chars = normalizeSpelledChars(match[1] || match[2]);
+    if (chars) {
+      if (out && !out.endsWith(' ') && !out.endsWith('>')) out += ' ';
+      out += `<say-as interpret-as='characters'>${chars}</say-as>`;
+    }
+    lastIdx = match.index + match[0].length;
+  }
+
+  if (lastIdx < str.length) {
+    const tail = sanitizeEdgeTtsText(str.slice(lastIdx), lang);
+    if (tail) {
+      out += out && !out.endsWith(' ') && !out.endsWith('>') ? ` ${tail}` : tail;
+    }
+  }
+
+  return out;
+}
+
 function renderTextWithPausesToSsml(rawText, lang = 'en-GB') {
   const str = String(rawText || '');
   PAUSE_MARKER_RE.lastIndex = 0;
@@ -464,7 +507,7 @@ function renderTextWithPausesToSsml(rawText, lang = 'en-GB') {
 
   while ((match = PAUSE_MARKER_RE.exec(str)) !== null) {
     if (match.index > lastIdx) {
-      const spoken = sanitizeEdgeTtsText(str.slice(lastIdx, match.index), lang);
+      const spoken = renderPlainSegmentWithSpellingToSsml(str.slice(lastIdx, match.index), lang);
       if (spoken) {
         out += spoken;
         hasContent = true;
@@ -482,7 +525,7 @@ function renderTextWithPausesToSsml(rawText, lang = 'en-GB') {
   }
 
   if (lastIdx < str.length) {
-    const tail = sanitizeEdgeTtsText(str.slice(lastIdx), lang);
+    const tail = renderPlainSegmentWithSpellingToSsml(str.slice(lastIdx), lang);
     if (tail) {
       out += tail;
       hasContent = true;
@@ -1884,7 +1927,7 @@ export async function handleListeningTtsRequest(request, env, userId) {
     : null;
 
   const hashPayload = [
-    'listening:v3',
+    'listening:v4',
     cambridgePlan ? 'cambridge-repeat' : 'single-pass',
     accentProfile.id,
     primaryVoice,
