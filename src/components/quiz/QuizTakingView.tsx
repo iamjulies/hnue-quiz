@@ -23,11 +23,13 @@ import {
   buildEnglishExamPartLayout,
   buildMergedShortAnswerGroup,
   extractSharedEightSentenceBank,
+  getMergedBlockCoveredQuestionIndices,
 } from '../../lib/petParts';
 import { parseQuizDescription } from '../../lib/quizReferenceNote';
 import {
   evaluateQuestionResult,
   formatPoints,
+  formatShortAnswerKey,
   getNormalizedCorrectIndices,
   getNormalizedMatchItems,
   getNormalizedTrueFalseAnswers,
@@ -36,9 +38,11 @@ import {
   isMcqQuestion,
   isMultiSelectQuestion,
   isShortAnswerQuestion,
+  isTextShortAnswerQuestion,
   isTrueFalseQuestion,
   isWritingQuestion,
   normalizeTrueFalseSelection,
+  sanitizeShortAnswerInput,
   type computePartScalePoints,
   type summarizeSessionResults,
 } from '../../lib/scoring';
@@ -766,9 +770,17 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
       activeQ.options.length === 3,
   );
 
+  const activeMergedShortCoveredIndices = React.useMemo(
+    () =>
+      activeMergedShortBlock
+        ? getMergedBlockCoveredQuestionIndices(activeMergedShortBlock)
+        : new Set<number>(),
+    [activeMergedShortBlock],
+  );
+
   const questionCard = renderQuestionCardForIndex(currentIndex, {
     compactBankLetters: Boolean(activePart4Bank),
-    isMergedShortGap: Boolean(activeMergedShortBlock),
+    isMergedShortGap: activeMergedShortCoveredIndices.has(currentIndex),
     petPart1Passage: activeSingleIsPetPart1TwoCol
       ? {
           content: activeSingleDisplayPassage,
@@ -1382,61 +1394,152 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
                           />
 
                           <div className="space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-                            {blockIndices.map((qIdx) => {
-                              const gq = sessionQuestions[qIdx];
-                              const gVal = shortAnswers[gq.id] ?? '';
-                              const gChecked = mode === 'study' && Boolean(checkedShortMap[gq.id]);
-                              const gFlagged = Boolean(flagged[gq.id]);
-                              return (
-                                <div
-                                  key={gq.id}
-                                  id={qIdx === cluster.startIdx ? undefined : `quiz-q-${qIdx}`}
-                                  onPointerDown={() => {
-                                    if (currentIndex !== qIdx) onChangeIndex(qIdx);
-                                  }}
-                                  className="scroll-mt-28 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-950/60"
-                                >
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <span className="font-bold text-slate-700 dark:text-slate-200">
-                                      Câu {qIdx + 1}
-                                      {gVal.trim() ? `: “${gVal.trim()}”` : ' (chưa điền)'}
-                                    </span>
-                                    <div className="flex items-center gap-1.5">
-                                      {mode === 'study' && !gChecked && (
+                            {(() => {
+                              const coveredGapSet = getMergedBlockCoveredQuestionIndices(
+                                cluster.block,
+                              );
+                              return blockIndices.map((qIdx) => {
+                                const gq = sessionQuestions[qIdx];
+                                const gVal = shortAnswers[gq.id] ?? '';
+                                const gChecked = mode === 'study' && Boolean(checkedShortMap[gq.id]);
+                                const gFlagged = Boolean(flagged[gq.id]);
+                                const hasInlineGap = coveredGapSet.has(qIdx);
+                                const isTextShortFallback =
+                                  isCambridgeExam || isTextShortAnswerQuestion(gq);
+                                const sanitizeFallback = (raw: string) =>
+                                  isTextShortFallback
+                                    ? raw.replace(/[\r\n]+/g, ' ').slice(0, 60)
+                                    : sanitizeShortAnswerInput(raw);
+                                const gEval = gChecked
+                                  ? evaluateQuestionResult(gq, { shortAnswerText: gVal })
+                                  : null;
+
+                                return (
+                                  <div
+                                    key={gq.id}
+                                    id={qIdx === cluster.startIdx ? undefined : `quiz-q-${qIdx}`}
+                                    onPointerDown={() => {
+                                      if (currentIndex !== qIdx) onChangeIndex(qIdx);
+                                    }}
+                                    className="scroll-mt-28 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-950/60"
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <span className="font-bold text-slate-700 dark:text-slate-200">
+                                        Câu {qIdx + 1}
+                                        {gVal.trim() ? `: “${gVal.trim()}”` : ' (chưa điền)'}
+                                      </span>
+                                      <div className="flex items-center gap-1.5">
+                                        {mode === 'study' && !gChecked && (
+                                          <button
+                                            type="button"
+                                            disabled={!gVal.trim()}
+                                            onClick={() => onCheckShortAnswerQuestion(gq.id)}
+                                            className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-indigo-700 disabled:opacity-45"
+                                          >
+                                            <CheckCircle2 className="h-3 w-3" />
+                                            Kiểm tra
+                                          </button>
+                                        )}
                                         <button
                                           type="button"
-                                          disabled={!gVal.trim()}
-                                          onClick={() => onCheckShortAnswerQuestion(gq.id)}
-                                          className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-indigo-700 disabled:opacity-45"
+                                          onClick={() => onToggleFlag(gq.id)}
+                                          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold ${
+                                            gFlagged
+                                              ? 'border-amber-400 bg-amber-50 text-amber-700 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
+                                              : 'border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-400'
+                                          }`}
                                         >
-                                          <CheckCircle2 className="h-3 w-3" />
-                                          Kiểm tra
+                                          <Flag
+                                            className={`h-3 w-3 ${gFlagged ? 'fill-current' : ''}`}
+                                          />
+                                          {gFlagged ? 'Đã gắn cờ' : 'Gắn cờ'}
                                         </button>
-                                      )}
-                                      <button
-                                        type="button"
-                                        onClick={() => onToggleFlag(gq.id)}
-                                        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold ${
-                                          gFlagged
-                                            ? 'border-amber-400 bg-amber-50 text-amber-700 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
-                                            : 'border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-400'
-                                        }`}
-                                      >
-                                        <Flag
-                                          className={`h-3 w-3 ${gFlagged ? 'fill-current' : ''}`}
-                                        />
-                                        {gFlagged ? 'Đã gắn cờ' : 'Gắn cờ'}
-                                      </button>
+                                      </div>
                                     </div>
+
+                                    {!hasInlineGap && (
+                                      <div className="mt-2 space-y-2 border-t border-slate-200/70 pt-2 dark:border-slate-800/80">
+                                        {gq.content?.trim() && (
+                                          <div className="cambridge-question-text text-xs font-medium text-slate-800 dark:text-slate-200">
+                                            <MathChemRenderer content={gq.content} inline />
+                                          </div>
+                                        )}
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <input
+                                            type="text"
+                                            inputMode={isTextShortFallback ? 'text' : 'decimal'}
+                                            maxLength={isTextShortFallback ? 60 : 4}
+                                            disabled={gChecked}
+                                            value={gVal}
+                                            onFocus={() => {
+                                              if (currentIndex !== qIdx) onChangeIndex(qIdx);
+                                            }}
+                                            onChange={(e) =>
+                                              onChangeShortAnswer(
+                                                gq.id,
+                                                sanitizeFallback(e.target.value),
+                                              )
+                                            }
+                                            onPaste={(e) => {
+                                              e.preventDefault();
+                                              onChangeShortAnswer(
+                                                gq.id,
+                                                sanitizeFallback(
+                                                  e.clipboardData.getData('text'),
+                                                ),
+                                              );
+                                            }}
+                                            onKeyDown={(e) => {
+                                              if (
+                                                mode === 'study' &&
+                                                !gChecked &&
+                                                e.key === 'Enter' &&
+                                                gVal.trim()
+                                              ) {
+                                                e.preventDefault();
+                                                onCheckShortAnswerQuestion(gq.id);
+                                              }
+                                            }}
+                                            placeholder={
+                                              isTextShortFallback
+                                                ? `Nhập đáp án câu ${qIdx + 1}...`
+                                                : 'Nhập đáp số...'
+                                            }
+                                            aria-label={`Đáp án câu ${qIdx + 1}`}
+                                            className={`min-w-[160px] flex-1 rounded-xl border px-3 py-1.5 text-sm font-bold outline-none transition sm:max-w-xs ${
+                                              gEval
+                                                ? gEval.isFullyCorrect
+                                                  ? 'border-emerald-500 bg-emerald-50 text-emerald-900 dark:border-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-100'
+                                                  : 'border-rose-500 bg-rose-50 text-rose-900 dark:border-rose-600 dark:bg-rose-950/50 dark:text-rose-100'
+                                                : 'border-slate-300 bg-white text-slate-900 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white'
+                                            }`}
+                                          />
+                                          {gEval && (
+                                            <span
+                                              className={`rounded-lg px-2 py-1 font-mono text-[11px] font-bold ${
+                                                gEval.isFullyCorrect
+                                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200'
+                                                  : 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-200'
+                                              }`}
+                                            >
+                                              {gEval.isFullyCorrect
+                                                ? '✓ Chính xác'
+                                                : `✓ Đáp án: ${formatShortAnswerKey(gq, true)}`}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                    )}
+
+                                    {gChecked && gq.explanation && (
+                                      <div className="mt-2 rounded-lg border border-indigo-200/80 bg-indigo-50/70 px-3 py-2 text-xs text-slate-800 dark:border-indigo-900/50 dark:bg-indigo-950/35 dark:text-slate-200">
+                                        <MathChemRenderer content={gq.explanation} />
+                                      </div>
+                                    )}
                                   </div>
-                                  {gChecked && gq.explanation && (
-                                    <div className="mt-2 rounded-lg border border-indigo-200/80 bg-indigo-50/70 px-3 py-2 text-xs text-slate-800 dark:border-indigo-900/50 dark:bg-indigo-950/35 dark:text-slate-200">
-                                      <MathChemRenderer content={gq.explanation} />
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            })}
+                                );
+                              });
+                            })()}
                           </div>
                         </div>
                       </div>

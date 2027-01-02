@@ -4,6 +4,7 @@ import {
   buildEnglishExamPartLayout,
   buildMergedShortAnswerGroup,
   extractSharedEightSentenceBank,
+  getMergedBlockCoveredQuestionIndices,
   stripMarkdownHeadingDelimiters,
   type GapInlineSegment,
   type MergedShortAnswerBlock,
@@ -164,8 +165,11 @@ export const PrintableExamSheet: React.FC<PrintableExamSheetProps> = ({
             const merged = buildMergedShortAnswerGroup(printOrderedQuestions, startIdx, endIdx);
             if (merged) {
               shortMap.set(startIdx, merged);
+              const coveredGaps = getMergedBlockCoveredQuestionIndices(merged);
               for (let k = startIdx + 1; k <= endIdx; k += 1) {
-                covered.add(k);
+                if (coveredGaps.has(k)) {
+                  covered.add(k);
+                }
               }
               i = endIdx + 1;
               continue;

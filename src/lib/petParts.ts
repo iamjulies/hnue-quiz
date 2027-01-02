@@ -322,11 +322,46 @@ export interface MergedShortAnswerBlock {
   entries?: MergedShortAnswerEntry[];
 }
 
-const PASSAGE_GAP_RE =
-  /(?:_{2,}|…|\.{3,})\s*(?:\((\d{1,2})\)|\[(\d{1,2})\])|(?:\((\d{1,2})\)|\[(\d{1,2})\])\s*(?:_{2,}|…|\.{3,})|\[(\d{1,2})\]|\((\d{1,2})\)/g;
+/**
+ * Returns the set of 0-based question indices that actually received an inline `'gap'`
+ * segment inside a `MergedShortAnswerBlock`. Any question in `[startIdx..endIdx]` missing
+ * from this set needs a fallback short-answer input box in the question list below.
+ */
+export function getMergedBlockCoveredQuestionIndices(block: MergedShortAnswerBlock): Set<number> {
+  const covered = new Set<number>();
+  if (block.kind === 'passage_gaps' && block.paragraphs) {
+    for (const para of block.paragraphs) {
+      for (const seg of para) {
+        if (seg.type === 'gap') covered.add(seg.qIdx);
+      }
+    }
+  } else if (block.entries) {
+    for (const entry of block.entries) {
+      if (entry.segments.some((seg) => seg.type === 'gap')) {
+        covered.add(entry.qIdx);
+      }
+    }
+  }
+  return covered;
+}
 
-const SINGLE_GAP_PLACEHOLDER_RE =
-  /(?:\(\s*\d{1,2}\s*\)|\[\s*\d{1,2}\s*\])\s*(?:_{2,}|…|\.{3,})?|(?:_{2,}|…|\.{3,})\s*(?:\(\s*\d{1,2}\s*\)|\[\s*\d{1,2}\s*\])?/;
+// Allow 1–3 short intervening tokens/symbols between (14)/[14] and ________/...... on the same line
+// (e.g. "Songs from musicals: (14) Susan ________" or "Price: (19) £ ________").
+const INTERVENING_GAP_TOKEN_SRC = '(?!\\.{2,})[^\\s\\n()[\\]{}…_]{1,24}';
+const INTERVENING_GAP_PREFIX_SRC = `${INTERVENING_GAP_TOKEN_SRC}(?:[ \\t]+${INTERVENING_GAP_TOKEN_SRC}){0,2}`;
+const NUMBER_WITH_INTERVENING_BLANK_SRC = `(?:\\(\\s*(\\d{1,2})\\s*\\)|\\[\\s*(\\d{1,2})\\s*\\])(?:[ \\t]*(${INTERVENING_GAP_PREFIX_SRC}))?([ \\t]*)(?:_{2,}|…|\\.{3,})`;
+const BLANK_BEFORE_NUMBER_SRC = `(?:_{2,}|…|\\.{3,})\\s*(?:\\(\\s*(\\d{1,2})\\s*\\)|\\[\\s*(\\d{1,2})\\s*\\])`;
+
+const NUMBER_WITH_INTERVENING_BLANK_TEST_RE = new RegExp(NUMBER_WITH_INTERVENING_BLANK_SRC);
+
+const PASSAGE_GAP_RE = new RegExp(
+  `${BLANK_BEFORE_NUMBER_SRC}|${NUMBER_WITH_INTERVENING_BLANK_SRC}|\\[(\\d{1,2})\\]|\\((\\d{1,2})\\)`,
+  'g',
+);
+
+const SINGLE_GAP_PLACEHOLDER_RE = new RegExp(
+  `${NUMBER_WITH_INTERVENING_BLANK_SRC}|(?:_{2,}|…|\\.{3,})(?:\\s*(?:\\(\\s*\\d{1,2}\\s*\\)|\\[\\s*\\d{1,2}\\s*\\]))?|(?:\\(\\s*\\d{1,2}\\s*\\)|\\[\\s*\\d{1,2}\\s*\\])`,
+);
 
 const QUESTION_PREFIX_RE =
   /^\s*(?:\*{1,2}|_{1,2})?\s*(?:Question|Câu|Gap)\s*(?:\(\s*\d+\s*\)|#?\d+)\s*(?:[:.)\-–—]+\s*(?:\*{1,2}|_{1,2})?\s*|\s*$)/i;
@@ -378,7 +413,17 @@ function parseTextIntoSingleGapSegments(
     const segs: GapInlineSegment[] = [];
     const before = cleaned.slice(0, m.index).replace(/\s+$/, '');
     const after = cleaned.slice(m.index + m[0].length).replace(/^\s+/, '');
-    if (before) segs.push({ type: 'text', text: `${before} ` });
+    const intervening = m[3]?.trim() || '';
+    const gapSpace = m[4] ?? '';
+
+    if (intervening) {
+      const prefixText = before
+        ? `${before} ${intervening}${gapSpace ? ' ' : ''}`
+        : `${intervening}${gapSpace ? ' ' : ''}`;
+      segs.push({ type: 'text', text: prefixText });
+    } else if (before) {
+      segs.push({ type: 'text', text: `${before} ` });
+    }
     segs.push({ type: 'gap', displayNumber, question, qIdx });
     if (after) segs.push({ type: 'text', text: ` ${after}` });
     return segs;
@@ -411,10 +456,17 @@ export function buildMergedShortAnswerGroup<T extends Question>(
 
   // Mode A: Reading Part 6 (or Open Cloze) where shared passage contains numbered gaps (1)..(N)
   if (textPassage) {
-    const allowBareParen =
-      /\(\s*1\s*\)/.test(textPassage) && /\(\s*2\s*\)/.test(textPassage);
+    const startNumEsc = startIdx + 1;
+    const nextNumEsc = startIdx + 2;
+    const hasOneAndTwo = /\(\s*1\s*\)/.test(textPassage) && /\(\s*2\s*\)/.test(textPassage);
+    const hasStartSeq =
+      blockQuestions.length >= 2 &&
+      new RegExp(`\\(\\s*${startNumEsc}\\s*\\)`).test(textPassage) &&
+      new RegExp(`\\(\\s*${nextNumEsc}\\s*\\)`).test(textPassage);
+    const allowBareParen = hasOneAndTwo || hasStartSeq;
     const hasUnderlinedNumberedGaps =
-      /(?:\(\s*\d+\s*\)|\[\s*\d+\s*\])\s*(?:_{2,}|…|\.{3,})|(?:_{2,}|…|\.{3,})\s*(?:\(\s*\d+\s*\)|\[\s*\d+\s*\])|\[\s*\d+\s*\]/.test(
+      NUMBER_WITH_INTERVENING_BLANK_TEST_RE.test(textPassage) ||
+      /(?:_{2,}|…|\.{3,})\s*(?:\(\s*\d+\s*\)|\[\s*\d+\s*\])|\[\s*\d+\s*\]/.test(
         textPassage,
       );
 
@@ -438,16 +490,16 @@ export function buildMergedShortAnswerGroup<T extends Question>(
         let match: RegExpExecArray | null;
 
         while ((match = PASSAGE_GAP_RE.exec(para)) !== null) {
-          const isBareParen = match[6] !== undefined;
+          const isBareParen = match[8] !== undefined;
           if (isBareParen && !allowBareParen) continue;
 
           const numStr =
-            match[1] || match[2] || match[3] || match[4] || match[5] || match[6] || '';
+            match[1] || match[2] || match[3] || match[4] || match[7] || match[8] || '';
           const gapNum = Number(numStr);
           if (!Number.isInteger(gapNum) || gapNum < 1 || gapNum > 60) continue;
 
           const prevChar = match.index > 0 ? para[match.index - 1] : '';
-          if (prevChar && /[a-zA-Z0-9\\]/.test(prevChar)) continue;
+          if (isBareParen && prevChar && /[a-zA-Z0-9\\]/.test(prevChar)) continue;
 
           let localIdx: number | undefined = gapToLocalIdx.get(gapNum);
           if (localIdx === undefined) {
@@ -465,9 +517,19 @@ export function buildMergedShortAnswerGroup<T extends Question>(
           sequentialFallback = Math.max(sequentialFallback + 1, localIdx + 1);
           matchedAnyGap = true;
 
-          if (match.index > lastIndex) {
-            segs.push({ type: 'text', text: para.slice(lastIndex, match.index) });
+          const beforeRaw = para.slice(lastIndex, match.index);
+          const intervening = match[5]?.trim() || '';
+          const gapSpace = match[6] ?? '';
+          if (intervening) {
+            const needsLeadingSpace = beforeRaw.length > 0 && !/\s$/.test(beforeRaw);
+            const combined = `${beforeRaw}${needsLeadingSpace ? ' ' : ''}${intervening}${gapSpace ? ' ' : ''}`;
+            if (combined) {
+              segs.push({ type: 'text', text: combined });
+            }
+          } else if (beforeRaw) {
+            segs.push({ type: 'text', text: beforeRaw });
           }
+
           const matchedQ = blockQuestions[localIdx];
           const globalIdx = startIdx + localIdx;
           segs.push({
