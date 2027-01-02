@@ -16,7 +16,7 @@ export const TRUE_FALSE_QUESTION_WEIGHT = 4;
 export const SHORT_ANSWER_QUESTION_WEIGHT = 1;
 export const MULTI_SELECT_QUESTION_WEIGHT = 1;
 export const DROPDOWN_MATCH_QUESTION_WEIGHT = 1;
-export const WRITING_QUESTION_WEIGHT = 5;
+export const WRITING_QUESTION_WEIGHT = 20;
 export const TRUE_FALSE_MIN_SUB_ITEMS = 2;
 export const TRUE_FALSE_MAX_SUB_ITEMS = 10;
 export const TRUE_FALSE_SUB_LABELS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'] as const;
@@ -510,7 +510,7 @@ export function evaluateQuestionResult(
       matchedSubCount: grade ? Math.round(scoreOutOf5 * 4) : 0,
       totalSubCount: 20,
       earnedRatio,
-      earnedWeight: Number(scoreOutOf5.toFixed(2)),
+      earnedWeight: Number((WRITING_QUESTION_WEIGHT * earnedRatio).toFixed(2)),
       isFullyCorrect: Boolean(grade && scoreOutOf5 >= 3.0),
       isAnsweredAny: hasEntered,
       isAnsweredComplete: hasEntered,

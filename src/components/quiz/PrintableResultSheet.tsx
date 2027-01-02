@@ -66,10 +66,11 @@ function getStatusBadgeText(item: PrintableResultItem): {
     };
   }
   if (evaluation.questionType === 'writing') {
+    const scoreOutOf5 = Number((evaluation.earnedRatio * 5).toFixed(2));
     return {
-      label: `[${formatPoints(evaluation.earnedWeight)}/${formatPoints(evaluation.maxWeight)}đ]`,
+      label: `[${formatPoints(scoreOutOf5)}/5đ • ${formatPoints(evaluation.earnedWeight)}/${formatPoints(evaluation.maxWeight)} TS]`,
       cls:
-        evaluation.earnedWeight >= 3.0
+        evaluation.earnedRatio >= 0.6
           ? 'border-emerald-700 text-emerald-900 bg-emerald-50'
           : 'border-amber-700 text-amber-900 bg-amber-50',
     };
@@ -246,7 +247,7 @@ export const PrintableResultSheet: React.FC<PrintableResultSheetProps> = ({
                       {status.label}
                     </span>
                   </div>
-                  {isTf && (
+                  {(isTf || isWriting) && (
                     <span className="text-[9.5pt] font-semibold text-slate-700">
                       Trọng số: {formatPoints(evaluation.earnedWeight)}/
                       {formatPoints(evaluation.maxWeight)}

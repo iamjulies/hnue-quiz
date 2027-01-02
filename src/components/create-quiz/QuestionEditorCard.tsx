@@ -45,6 +45,7 @@ import {
   shouldLockOptionShuffle,
   TRUE_FALSE_MAX_SUB_ITEMS,
   TRUE_FALSE_MIN_SUB_ITEMS,
+  WRITING_QUESTION_WEIGHT,
 } from '../../lib/scoring';
 import {
   buildWritingPassageTemplate,
@@ -424,7 +425,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
   const difficultyLabel =
     q.difficulty === 'easy' ? 'Dễ' : q.difficulty === 'hard' ? 'Khó' : 'TB';
   const typeShortLabel = isWriting
-    ? 'Writing (5×)'
+    ? `Writing (${WRITING_QUESTION_WEIGHT}×)`
     : isTf
       ? `Đúng/Sai ${q.options.length} ý`
       : isShort
@@ -641,7 +642,7 @@ export const QuestionEditorCard: React.FC<QuestionEditorCardProps> = ({
                   : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
               }`}
             >
-              Writing (5×)
+              Writing ({WRITING_QUESTION_WEIGHT}×)
             </button>
           </div>
         </div>

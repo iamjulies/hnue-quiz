@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { AI_IMAGE_ENGINE_OPTIONS, type AiImageEngine } from '../../lib/cfDataApi';
 import type { ModerationIssue } from '../../lib/quizModeration';
+import { WRITING_QUESTION_WEIGHT } from '../../lib/scoring';
 import type { DraftQuestion, QuestionType } from '../../types/database';
 import type { QuizQuestionSummary } from './quizTroubleshootHelpers';
 
@@ -291,7 +292,7 @@ export const QuizToolbarBar: React.FC<QuizToolbarBarProps> = ({
                       },
                       {
                         type: 'writing' as const,
-                        label: '+ Bài Writing',
+                        label: `+ Bài Writing (${WRITING_QUESTION_WEIGHT}×)`,
                         cls: 'text-teal-700 hover:bg-teal-50/90 dark:text-teal-300 dark:hover:bg-teal-950/50',
                       },
                     ] as const
