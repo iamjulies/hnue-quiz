@@ -245,6 +245,28 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
   const isEnglishExamUi = Boolean(isCambridgeExam || isEnglishTrack || quiz.language === 'en');
   const stickyHeaderRef = React.useRef<HTMLDivElement | null>(null);
   const [stickyFloatTopPx, setStickyFloatTopPx] = useState<number>(84);
+  const currentIndexRef = React.useRef(currentIndex);
+  currentIndexRef.current = currentIndex;
+  const onChangeIndexRef = React.useRef(onChangeIndex);
+  onChangeIndexRef.current = onChangeIndex;
+  const suppressScrollSpyUntilRef = React.useRef<number>(0);
+  const hasInitialResumeScrollRef = React.useRef<boolean>(false);
+  const prevViewModeRef = React.useRef<QuizTakingViewMode>(viewMode);
+
+  const scrollToQuestionInAllMode = React.useCallback(
+    (targetIdx: number, behavior: ScrollBehavior = 'smooth') => {
+      suppressScrollSpyUntilRef.current = Date.now() + 600;
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          const el = document.getElementById(`quiz-q-${targetIdx}`);
+          if (el) {
+            el.scrollIntoView({ behavior, block: 'center' });
+          }
+        });
+      });
+    },
+    [],
+  );
 
   useEffect(() => {
     const el = stickyHeaderRef.current;
@@ -285,6 +307,124 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
       // ignore storage errors
     }
   }, [readingFontScale]);
+
+  // Auto-scroll once to the saved draft question when resuming/entering 'all' mode with currentIndex > 0
+  useEffect(() => {
+    const prevMode = prevViewModeRef.current;
+    prevViewModeRef.current = viewMode;
+    if (viewMode !== 'all' || sessionQuestions.length === 0) return;
+
+    const isInitialMountResume = !hasInitialResumeScrollRef.current;
+    const switchedFromSingle = prevMode === 'single';
+    if (!isInitialMountResume && !switchedFromSingle) return;
+
+    hasInitialResumeScrollRef.current = true;
+    const targetIdx = currentIndexRef.current;
+    if (targetIdx <= 0) return;
+
+    suppressScrollSpyUntilRef.current = Date.now() + 600;
+    let cancelled = false;
+    let innerRaf = 0;
+    const outerRaf = window.requestAnimationFrame(() => {
+      innerRaf = window.requestAnimationFrame(() => {
+        if (cancelled) return;
+        const el = document.getElementById(`quiz-q-${targetIdx}`);
+        if (el) {
+          el.scrollIntoView({
+            behavior: isInitialMountResume ? 'auto' : 'smooth',
+            block: 'center',
+          });
+        }
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(outerRaf);
+      if (innerRaf) window.cancelAnimationFrame(innerRaf);
+    };
+  }, [viewMode, sessionQuestions.length]);
+
+  // Scroll-spy: automatically track which question is in the 25%–50% viewport reading zone in 'all' mode
+  useEffect(() => {
+    if (viewMode !== 'all' || sessionQuestions.length === 0) return;
+    if (typeof IntersectionObserver === 'undefined') return;
+
+    const intersectingMap = new Map<number, HTMLElement>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const target = entry.target as HTMLElement;
+          const idx = Number(target.dataset.quizQIndex);
+          if (!Number.isInteger(idx)) continue;
+          if (entry.isIntersecting) {
+            intersectingMap.set(idx, target);
+          } else {
+            intersectingMap.delete(idx);
+          }
+        }
+
+        if (Date.now() < suppressScrollSpyUntilRef.current) return;
+        if (intersectingMap.size === 0) return;
+
+        const candidates = Array.from(intersectingMap.entries())
+          .filter(([, el]) => el.isConnected)
+          .map(([idx, el]) => ({ idx, el }));
+        if (candidates.length === 0) return;
+
+        const leafCandidates = candidates.filter(
+          (cand) => !candidates.some((other) => other.idx !== cand.idx && cand.el.contains(other.el)),
+        );
+        const pool = leafCandidates.length > 0 ? leafCandidates : candidates;
+
+        const vh = window.innerHeight || 800;
+        const anchorY = vh * 0.35;
+        let bestIdx = pool[0].idx;
+        let bestScore = Infinity;
+
+        for (const item of pool) {
+          const rect = item.el.getBoundingClientRect();
+          const center = rect.top + rect.height / 2;
+          const containsAnchor = rect.top <= anchorY && rect.bottom >= anchorY;
+          const dist = Math.abs(center - anchorY);
+          const score = containsAnchor ? dist * 0.25 : dist + 1000;
+          if (score < bestScore) {
+            bestScore = score;
+            bestIdx = item.idx;
+          }
+        }
+
+        if (bestIdx !== currentIndexRef.current) {
+          onChangeIndexRef.current(bestIdx);
+        }
+      },
+      {
+        rootMargin: '-25% 0px -50% 0px',
+        threshold: [0, 0.1, 0.25, 0.5],
+      },
+    );
+
+    const observedEls: HTMLElement[] = [];
+    const rafId = window.requestAnimationFrame(() => {
+      for (let idx = 0; idx < sessionQuestions.length; idx += 1) {
+        const el = document.getElementById(`quiz-q-${idx}`);
+        if (el) {
+          el.dataset.quizQIndex = String(idx);
+          observer.observe(el);
+          observedEls.push(el);
+        }
+      }
+    });
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      observer.disconnect();
+      intersectingMap.clear();
+      for (const el of observedEls) {
+        delete el.dataset.quizQIndex;
+      }
+    };
+  }, [viewMode, sessionQuestions]);
 
   const { referenceNote } = parseQuizDescription(quiz.description);
   const activeQ = sessionQuestions[currentIndex];
@@ -375,10 +515,12 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
 
   const handleReviewFromModal = () => {
     onChangeShowSubmitConfirm(false);
-    if (firstUnansweredIdx >= 0) {
-      onChangeIndex(firstUnansweredIdx);
-    } else if (firstFlaggedIdx >= 0) {
-      onChangeIndex(firstFlaggedIdx);
+    const targetIdx = firstUnansweredIdx >= 0 ? firstUnansweredIdx : firstFlaggedIdx;
+    if (targetIdx >= 0) {
+      onChangeIndex(targetIdx);
+      if (viewMode === 'all') {
+        scrollToQuestionInAllMode(targetIdx, 'smooth');
+      }
     }
   };
 
@@ -641,12 +783,7 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
       typeof idxOrUpdater === 'function' ? idxOrUpdater(currentIndex) : idxOrUpdater;
     onChangeIndex(resolvedIdx);
     if (viewMode === 'all') {
-      window.requestAnimationFrame(() => {
-        const el = document.getElementById(`quiz-q-${resolvedIdx}`);
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-      });
+      scrollToQuestionInAllMode(resolvedIdx, 'smooth');
     }
   };
 
@@ -1762,6 +1899,9 @@ export const QuizTakingView: React.FC<QuizTakingViewProps> = ({
                             onClick={() => {
                               onChangeShowSubmitConfirm(false);
                               onChangeIndex(idx);
+                              if (viewMode === 'all') {
+                                scrollToQuestionInAllMode(idx, 'smooth');
+                              }
                             }}
                             className="rounded-lg border border-amber-300 bg-white px-2 py-1 text-[11px] font-bold text-amber-900 transition hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-amber-900/40"
                           >
