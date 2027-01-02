@@ -435,6 +435,63 @@ function parseTextIntoSingleGapSegments(
   ];
 }
 
+function extractQuestionGapNumber(content: string): number | null {
+  const explicit = extractClozeGapIndex(content);
+  if (explicit !== null) return explicit;
+  const inlineMatch = content.match(
+    /(?:^|[\s:.,;—–-])(?:\(\s*(\d{1,2})\s*\)|\[\s*(\d{1,2})\s*\])(?=$|[\s:.,;—–\-_…])/,
+  );
+  if (!inlineMatch) return null;
+  const numStr = inlineMatch[1] || inlineMatch[2];
+  const parsed = numStr ? Number(numStr) : NaN;
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 60 ? parsed : null;
+}
+
+function normalizeGapContextText(raw: string): string {
+  return raw
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(QUESTION_PREFIX_RE, ' ')
+    .replace(/\(\s*\d{1,2}\s*\)|\[\s*\d{1,2}\s*\]/g, ' ')
+    .replace(/_{2,}|…|\.{3,}/g, ' ')
+    .replace(/\bWrite\s+ONE\s+word.*$/i, ' ')
+    .replace(/^#+\s*/gm, '')
+    .replace(/^[-•*]\s*/gm, '')
+    .replace(/[*_`~"'“”‘’]/g, '')
+    .replace(/[^\p{L}\p{N}\s£$€%]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function scoreGapContextMatch(normQ: string, slotBefore: string, slotLine: string): number {
+  if (normQ.length < 4) return 0;
+  if (slotBefore && normQ === slotBefore) return 2000 + normQ.length;
+  if (slotLine && normQ === slotLine) return 1800 + normQ.length;
+  if (normQ.length >= 8) {
+    if (slotBefore && (slotBefore.includes(normQ) || normQ.includes(slotBefore))) {
+      return 900 + Math.min(normQ.length, slotBefore.length);
+    }
+    if (slotLine && (slotLine.includes(normQ) || normQ.includes(slotLine))) {
+      return 700 + Math.min(normQ.length, slotLine.length);
+    }
+  }
+  const qTokens = normQ.split(' ').filter((t) => t.length >= 2 || /^[£$€%]$/.test(t));
+  if (qTokens.length === 0) return 0;
+  const lineSet = new Set(slotLine.split(' ').filter(Boolean));
+  const beforeSet = new Set(slotBefore.split(' ').filter(Boolean));
+  let lineHits = 0;
+  let beforeHits = 0;
+  for (const tok of qTokens) {
+    if (lineSet.has(tok)) lineHits += 1;
+    if (beforeSet.has(tok)) beforeHits += 1;
+  }
+  const ratio = lineHits / qTokens.length;
+  if (lineHits >= 2 && ratio >= 0.5) {
+    return Math.round(ratio * 400) + beforeHits * 40 + lineHits * 15;
+  }
+  return 0;
+}
+
 /**
  * Builds a unified Reading Part 6 (Open Cloze passage) or Listening Part 3 (Notes/Form completion)
  * representation for a contiguous range `[startIdx..endIdx]` of `short_answer` questions.
@@ -471,24 +528,23 @@ export function buildMergedShortAnswerGroup<T extends Question>(
       );
 
     if (allowBareParen || hasUnderlinedNumberedGaps) {
-      // Map local gap index or positional offset -> block item index
-      const gapToLocalIdx = new Map<number, number>();
-      blockQuestions.forEach((q, localIdx) => {
-        const extracted = extractClozeGapIndex(q.content || '');
-        if (extracted !== null && !gapToLocalIdx.has(extracted)) {
-          gapToLocalIdx.set(extracted, localIdx);
-        }
-      });
-
       const paragraphsRaw = textPassage.split(/\n\s*\n/);
-      let sequentialFallback = 0;
-      let matchedAnyGap = false;
-      const paragraphs: GapInlineSegment[][] = paragraphsRaw.map((para) => {
-        const segs: GapInlineSegment[] = [];
-        PASSAGE_GAP_RE.lastIndex = 0;
-        let lastIndex = 0;
-        let match: RegExpExecArray | null;
+      interface PassageGapSlot {
+        slotIdx: number;
+        paraIdx: number;
+        startOffset: number;
+        endOffset: number;
+        gapNum: number;
+        intervening: string;
+        gapSpace: string;
+        slotBeforeNorm: string;
+        slotLineNorm: string;
+      }
 
+      const allSlots: PassageGapSlot[] = [];
+      paragraphsRaw.forEach((para, paraIdx) => {
+        PASSAGE_GAP_RE.lastIndex = 0;
+        let match: RegExpExecArray | null;
         while ((match = PASSAGE_GAP_RE.exec(para)) !== null) {
           const isBareParen = match[8] !== undefined;
           if (isBareParen && !allowBareParen) continue;
@@ -501,60 +557,145 @@ export function buildMergedShortAnswerGroup<T extends Question>(
           const prevChar = match.index > 0 ? para[match.index - 1] : '';
           if (isBareParen && prevChar && /[a-zA-Z0-9\\]/.test(prevChar)) continue;
 
-          let localIdx: number | undefined = gapToLocalIdx.get(gapNum);
-          if (localIdx === undefined) {
-            const globalOffset = gapNum - (startIdx + 1);
-            if (globalOffset >= 0 && globalOffset < blockQuestions.length) {
-              localIdx = globalOffset;
-            } else if (sequentialFallback < blockQuestions.length) {
-              localIdx = sequentialFallback;
-            }
-          }
-          if (localIdx === undefined || localIdx < 0 || localIdx >= blockQuestions.length) {
-            continue;
-          }
-
-          sequentialFallback = Math.max(sequentialFallback + 1, localIdx + 1);
-          matchedAnyGap = true;
-
-          const beforeRaw = para.slice(lastIndex, match.index);
+          const lineStart = para.lastIndexOf('\n', Math.max(0, match.index - 1)) + 1;
+          const nextNl = para.indexOf('\n', match.index + match[0].length);
+          const lineEnd = nextNl === -1 ? para.length : nextNl;
           const intervening = match[5]?.trim() || '';
-          const gapSpace = match[6] ?? '';
-          if (intervening) {
-            const needsLeadingSpace = beforeRaw.length > 0 && !/\s$/.test(beforeRaw);
-            const combined = `${beforeRaw}${needsLeadingSpace ? ' ' : ''}${intervening}${gapSpace ? ' ' : ''}`;
-            if (combined) {
-              segs.push({ type: 'text', text: combined });
-            }
-          } else if (beforeRaw) {
-            segs.push({ type: 'text', text: beforeRaw });
-          }
+          const rawBeforeOnLine = `${para.slice(lineStart, match.index)}${intervening ? ` ${intervening}` : ''}`;
+          const rawLine = para.slice(lineStart, lineEnd);
 
-          const matchedQ = blockQuestions[localIdx];
-          const globalIdx = startIdx + localIdx;
-          segs.push({
-            type: 'gap',
-            displayNumber: globalIdx + 1,
-            question: matchedQ,
-            qIdx: globalIdx,
+          allSlots.push({
+            slotIdx: allSlots.length,
+            paraIdx,
+            startOffset: match.index,
+            endOffset: match.index + match[0].length,
+            gapNum,
+            intervening,
+            gapSpace: match[6] ?? '',
+            slotBeforeNorm: normalizeGapContextText(rawBeforeOnLine),
+            slotLineNorm: normalizeGapContextText(rawLine),
           });
-          lastIndex = match.index + match[0].length;
         }
-
-        if (lastIndex < para.length) {
-          segs.push({ type: 'text', text: para.slice(lastIndex) });
-        }
-        return segs;
       });
 
-      if (matchedAnyGap) {
-        return {
-          kind: 'passage_gaps',
-          startIdx,
-          endIdx,
-          paragraphs,
-        };
+      if (allSlots.length > 0) {
+        const slotToLocalIdx = new Map<number, number>();
+        const usedLocal = new Set<number>();
+        const usedSlots = new Set<number>();
+
+        // Pass 1: Match by explicit gap number extracted from question content (e.g. "Gap 17" or "(17)")
+        blockQuestions.forEach((q, localIdx) => {
+          const qGapNum = extractQuestionGapNumber(q.content || '');
+          if (qGapNum === null) return;
+          const matchedSlot = allSlots.find(
+            (s) => !usedSlots.has(s.slotIdx) && s.gapNum === qGapNum,
+          );
+          if (matchedSlot) {
+            slotToLocalIdx.set(matchedSlot.slotIdx, localIdx);
+            usedLocal.add(localIdx);
+            usedSlots.add(matchedSlot.slotIdx);
+          }
+        });
+
+        // Pass 2: Match remaining questions by surrounding line / phrase context similarity
+        const contextPairs: Array<{ localIdx: number; slotIdx: number; score: number }> = [];
+        blockQuestions.forEach((q, localIdx) => {
+          if (usedLocal.has(localIdx)) return;
+          const normQ = normalizeGapContextText(q.content || '');
+          if (normQ.length < 4) return;
+          for (const slot of allSlots) {
+            if (usedSlots.has(slot.slotIdx)) continue;
+            const score = scoreGapContextMatch(normQ, slot.slotBeforeNorm, slot.slotLineNorm);
+            if (score >= 200) {
+              contextPairs.push({ localIdx, slotIdx: slot.slotIdx, score });
+            }
+          }
+        });
+        contextPairs.sort((a, b) => b.score - a.score || a.localIdx - b.localIdx || a.slotIdx - b.slotIdx);
+        for (const pair of contextPairs) {
+          if (usedLocal.has(pair.localIdx) || usedSlots.has(pair.slotIdx)) continue;
+          slotToLocalIdx.set(pair.slotIdx, pair.localIdx);
+          usedLocal.add(pair.localIdx);
+          usedSlots.add(pair.slotIdx);
+        }
+
+        // Pass 3: Sequential fallback ONLY when blockQuestions count equals total passage gap slots
+        if (blockQuestions.length === allSlots.length) {
+          blockQuestions.forEach((_, localIdx) => {
+            if (usedLocal.has(localIdx)) return;
+            const expectedNum = startIdx + 1 + localIdx;
+            const offsetSlot = allSlots.find(
+              (s) => !usedSlots.has(s.slotIdx) && s.gapNum === expectedNum,
+            );
+            const targetSlot =
+              offsetSlot ?? allSlots.find((s) => !usedSlots.has(s.slotIdx));
+            if (targetSlot) {
+              slotToLocalIdx.set(targetSlot.slotIdx, localIdx);
+              usedLocal.add(localIdx);
+              usedSlots.add(targetSlot.slotIdx);
+            }
+          });
+        }
+
+        if (slotToLocalIdx.size > 0) {
+          const slotsByPara = new Map<number, PassageGapSlot[]>();
+          for (const slot of allSlots) {
+            if (!slotToLocalIdx.has(slot.slotIdx)) continue;
+            const list = slotsByPara.get(slot.paraIdx);
+            if (list) list.push(slot);
+            else slotsByPara.set(slot.paraIdx, [slot]);
+          }
+
+          const paragraphs: GapInlineSegment[][] = paragraphsRaw.map((para, paraIdx) => {
+            const matchedInPara = slotsByPara.get(paraIdx) ?? [];
+            if (matchedInPara.length === 0) {
+              return para ? [{ type: 'text', text: para }] : [];
+            }
+
+            const segs: GapInlineSegment[] = [];
+            let lastIndex = 0;
+            for (const slot of matchedInPara) {
+              const localIdx = slotToLocalIdx.get(slot.slotIdx)!;
+              const beforeRaw = para.slice(lastIndex, slot.startOffset);
+              if (slot.intervening) {
+                const needsLeadingSpace = beforeRaw.length > 0 && !/\s$/.test(beforeRaw);
+                const combined = `${beforeRaw}${needsLeadingSpace ? ' ' : ''}${slot.intervening}${slot.gapSpace ? ' ' : ''}`;
+                if (combined) {
+                  segs.push({ type: 'text', text: combined });
+                }
+              } else if (beforeRaw) {
+                segs.push({ type: 'text', text: beforeRaw });
+              }
+
+              const matchedQ = blockQuestions[localIdx];
+              const globalIdx = startIdx + localIdx;
+              segs.push({
+                type: 'gap',
+                displayNumber: globalIdx + 1,
+                question: matchedQ,
+                qIdx: globalIdx,
+              });
+              lastIndex = slot.endOffset;
+            }
+
+            if (lastIndex < para.length) {
+              segs.push({ type: 'text', text: para.slice(lastIndex) });
+            }
+            return segs;
+          });
+
+          return {
+            kind: 'passage_gaps',
+            startIdx,
+            endIdx,
+            paragraphs,
+          };
+        }
       }
+
+      // Passage has numbered gaps, but none of blockQuestions matched safely (e.g. mistakes mode):
+      // return null so full shared passage + fallback per-question inputs render cleanly.
+      return null;
     }
   }
 
